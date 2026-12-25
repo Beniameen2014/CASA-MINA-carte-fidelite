@@ -4,9 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tableau de Bord - Administration</title>
-    <!-- Firebase -->
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -17,6 +16,31 @@
         }
         .container { max-width: 800px; margin: 0 auto; }
 
+        .login-box {
+            background: white; border-radius: 20px; padding: 32px;
+            max-width: 400px; margin: 60px auto;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        .login-box h2 { text-align: center; margin-bottom: 24px; font-size: 22px; color: #1a1a1a; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 8px; color: #555; font-size: 14px; }
+        .form-group input {
+            width: 100%; padding: 14px; border: 2px solid #e0e0e0;
+            border-radius: 12px; font-size: 15px;
+        }
+        .form-group input:focus { outline: none; border-color: #667eea; }
+        .login-btn {
+            width: 100%; padding: 16px; background: #667eea; color: white;
+            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
+            cursor: pointer;
+        }
+        .login-btn:hover { background: #5568d3; }
+        .login-error {
+            display: none; background: #ffebee; color: #c62828;
+            padding: 12px; border-radius: 10px; margin-bottom: 16px;
+            font-size: 14px; text-align: center;
+        }
+
         .header {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white; padding: 32px; border-radius: 20px;
@@ -24,24 +48,40 @@
         }
         h1 { font-size: 28px; margin-bottom: 8px; }
         .date { opacity: 0.9; font-size: 14px; }
+        .header-actions { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .employee-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,0.2); padding: 6px 14px;
+            border-radius: 20px; font-size: 13px;
+        }
+        .logout-btn {
+            background: none; border: 1px solid rgba(255,255,255,0.4); color: white;
+            padding: 4px 12px; border-radius: 8px; font-size: 12px; cursor: pointer;
+        }
 
         .stats-grid {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
             gap: 16px; margin-bottom: 24px;
         }
         .stat-card {
             background: white; padding: 20px; border-radius: 16px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1); text-align: center;
         }
-        .stat-value { font-size: 32px; font-weight: 700; color: #667eea; }
-        .stat-label { font-size: 13px; color: #666; margin-top: 4px; }
+        .stat-value { font-size: 30px; font-weight: 700; color: #667eea; }
+        .stat-label { font-size: 12px; color: #666; margin-top: 4px; }
 
         .section {
             background: white; border-radius: 16px; padding: 24px;
             margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
         .section-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+
+        .employee-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+        .chip {
+            padding: 6px 14px; border-radius: 20px; font-size: 13px;
+            background: #f0f0f0; color: #555; border: 1px solid #e0e0e0;
+        }
+        .chip strong { color: #667eea; }
 
         .search-box {
             width: 100%; padding: 14px; border: 2px solid #e0e0e0;
@@ -57,12 +97,10 @@
         .customer-info h3 { font-size: 16px; margin-bottom: 4px; }
         .customer-info p { font-size: 13px; color: #666; }
         .customer-id { font-size: 11px; color: #999; font-family: monospace; }
+        .last-visit { font-size: 12px; color: #888; }
 
         .progress-mini { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-        .progress-bar-mini {
-            width: 80px; height: 6px; background: #eee;
-            border-radius: 3px; overflow: hidden;
-        }
+        .progress-bar-mini { width: 80px; height: 6px; background: #eee; border-radius: 3px; overflow: hidden; }
         .progress-fill-mini { height: 100%; background: #667eea; border-radius: 3px; }
         .visit-count { font-size: 13px; font-weight: 600; color: #667eea; white-space: nowrap; }
 
@@ -72,22 +110,18 @@
             transition: all 0.3s; white-space: nowrap;
         }
         .btn:hover { opacity: 0.8; }
-        .btn-primary { background: #667eea; color: white; }
         .btn-danger { background: #f44336; color: white; }
         .btn-success { background: #4caf50; color: white; }
 
         .reward-alert {
             background: linear-gradient(135deg, #ffd700, #ffed4e);
-            color: #333; padding: 20px; border-radius: 16px;
-            margin-bottom: 20px;
+            color: #333; padding: 20px; border-radius: 16px; margin-bottom: 20px;
         }
         .reward-alert h3 { margin-bottom: 8px; }
-        .reward-list { margin-top: 12px; }
         .reward-item {
             background: rgba(255,255,255,0.5); padding: 10px 14px;
             border-radius: 10px; margin-bottom: 6px;
-            display: flex; justify-content: space-between; align-items: center;
-            font-size: 14px;
+            display: flex; justify-content: space-between; align-items: center; font-size: 14px;
         }
 
         .empty-state { text-align: center; padding: 40px; color: #999; }
@@ -98,20 +132,15 @@
 
         .export-btn {
             width: 100%; padding: 16px; background: #4caf50; color: white;
-            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
-            cursor: pointer;
+            border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer;
         }
-        .export-btn:hover { background: #45a049; }
 
         .live-badge {
             display: inline-flex; align-items: center; gap: 6px;
-            background: rgba(76, 175, 80, 0.15); color: #4caf50;
-            padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+            background: rgba(255,255,255,0.2); padding: 4px 12px;
+            border-radius: 20px; font-size: 12px; font-weight: 600;
         }
-        .live-dot {
-            width: 8px; height: 8px; border-radius: 50%; background: #4caf50;
-            animation: blink 1.5s infinite;
-        }
+        .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #7CFC00; animation: blink 1.5s infinite; }
         @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
         @media (max-width: 600px) {
@@ -121,55 +150,59 @@
     </style>
 </head>
 <body>
-    <div class="container">
+    <!-- Connexion admin -->
+    <div class="login-box" id="loginBox">
+        <h2>🔐 Administration</h2>
+        <div class="login-error" id="loginError"></div>
+        <div class="form-group">
+            <label for="email">Email administrateur</label>
+            <input type="email" id="email" placeholder="admin@restaurant.fr">
+        </div>
+        <div class="form-group">
+            <label for="password">Mot de passe</label>
+            <input type="password" id="password" placeholder="••••••••">
+        </div>
+        <button class="login-btn" onclick="login()">Se connecter</button>
+    </div>
+
+    <!-- Tableau de bord -->
+    <div class="container" id="dashboard" style="display:none;">
         <div class="header">
             <h1>📊 Tableau de Bord</h1>
             <div class="date" id="currentDate"></div>
-            <div style="margin-top: 12px;">
+            <div class="header-actions">
                 <span class="live-badge"><span class="live-dot"></span> Temps réel</span>
+                <span class="employee-badge">👤 <span id="adminName"></span></span>
+                <button class="logout-btn" onclick="logout()">Déconnexion</button>
             </div>
         </div>
 
-        <!-- Récompenses en attente -->
         <div class="reward-alert" id="rewardAlert" style="display:none;">
             <h3>🎉 Récompenses en attente</h3>
             <p id="rewardText"></p>
-            <div class="reward-list" id="rewardList"></div>
+            <div id="rewardList"></div>
         </div>
 
-        <!-- Statistiques -->
         <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-value" id="totalCustomers">0</div>
-                <div class="stat-label">Clients inscrits</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="totalVisits">0</div>
-                <div class="stat-label">Visites totales</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="visitsToday">0</div>
-                <div class="stat-label">Visites aujourd'hui</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="rewardsPending">0</div>
-                <div class="stat-label">Récompenses en attente</div>
-            </div>
+            <div class="stat-card"><div class="stat-value" id="totalCustomers">0</div><div class="stat-label">Clients inscrits</div></div>
+            <div class="stat-card"><div class="stat-value" id="totalVisits">0</div><div class="stat-label">Visites totales</div></div>
+            <div class="stat-card"><div class="stat-value" id="visitsToday">0</div><div class="stat-label">Visites aujourd'hui</div></div>
+            <div class="stat-card"><div class="stat-value" id="rewardsPending">0</div><div class="stat-label">Récompenses en attente</div></div>
         </div>
 
-        <!-- Liste des clients -->
+        <div class="section">
+            <div class="section-title">👔 Performance des employés</div>
+            <div class="employee-chips" id="employeeChips"></div>
+        </div>
+
         <div class="section">
             <div class="section-title">👥 Clients</div>
             <input type="text" class="search-box" id="searchBox" placeholder="🔍 Rechercher par nom ou téléphone..." oninput="filterCustomers()">
             <div id="customerList">
-                <div class="empty-state">
-                    <div class="empty-state-icon">📋</div>
-                    <p>Aucun client inscrit pour le moment</p>
-                </div>
+                <div class="empty-state"><div class="empty-state-icon">📋</div><p>Chargement...</p></div>
             </div>
         </div>
 
-        <!-- Actions -->
         <div class="section">
             <div class="section-title">⚙️ Actions</div>
             <button class="export-btn" onclick="exportData()">📥 Exporter les données (CSV)</button>
@@ -181,59 +214,130 @@
         </div>
     </div>
 
-    <script src="firebase-config.js"></script>
+    <script src="supabase-config.js"></script>
     <script>
         let allCustomers = [];
+        let adminChannel = null;
 
-        window.onload = function() {
+        // ============ AUTHENTIFICATION ============
+        sb.auth.onAuthStateChange((event, session) => {
+            if (session && session.user) {
+                document.getElementById('loginBox').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                document.getElementById('adminName').textContent = session.user.email;
+                startRealtime();
+            } else {
+                document.getElementById('loginBox').style.display = 'block';
+                document.getElementById('dashboard').style.display = 'none';
+            }
+        });
+
+        async function login() {
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const errorEl = document.getElementById('loginError');
+
+            if (!email || !password) {
+                errorEl.textContent = 'Veuillez remplir tous les champs';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) {
+                errorEl.textContent = 'Email ou mot de passe incorrect';
+                errorEl.style.display = 'block';
+            }
+        }
+
+        async function logout() {
+            if (adminChannel) sb.removeChannel(adminChannel);
+            await sb.auth.signOut();
+        }
+
+        // ============ DONNÉES TEMPS RÉEL ============
+        async function startRealtime() {
             document.getElementById('currentDate').textContent =
                 new Date().toLocaleDateString('fr-FR', {
                     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
                 });
 
-            // Écouter tous les clients en temps réel
-            db.collection('customers').orderBy('registrationDate', 'desc')
-                .onSnapshot((snapshot) => {
-                    allCustomers = snapshot.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    }));
-                    render();
-                }, (error) => {
-                    console.error('Erreur:', error);
-                });
-        };
+            await fetchAll();
+            loadEmployeeStats();
 
-        function getDate(d) {
-            if (!d) return null;
-            return d.toDate ? d.toDate() : new Date(d);
+            // Temps réel: tout changement sur les clients
+            adminChannel = sb.channel('admin')
+                .on('postgres_changes',
+                    { event: '*', schema: 'public', table: 'customers' },
+                    () => fetchAll())
+                .on('postgres_changes',
+                    { event: 'INSERT', schema: 'public', table: 'visits' },
+                    () => { fetchAll(); loadEmployeeStats(); })
+                .subscribe();
+        }
+
+        async function fetchAll() {
+            const { data, error } = await sb
+                .from('customers')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) { console.error(error); return; }
+            allCustomers = data || [];
+            render();
+        }
+
+        async function loadEmployeeStats() {
+            const { data } = await sb.from('visits').select('employee');
+            if (!data) return;
+
+            const stats = {};
+            data.forEach(v => {
+                const emp = v.employee || 'inconnu';
+                stats[emp] = (stats[emp] || 0) + 1;
+            });
+
+            const chips = Object.entries(stats)
+                .sort((a, b) => b[1] - a[1])
+                .map(([emp, count]) => `<span class="chip">${emp.split('@')[0]}: <strong>${count}</strong> scans</span>`)
+                .join('');
+            document.getElementById('employeeChips').innerHTML =
+                chips || '<span class="chip">Aucun scan enregistré</span>';
+        }
+
+        async function getLastVisit(customerId) {
+            const { data } = await sb
+                .from('visits')
+                .select('created_at, employee')
+                .eq('customer_id', customerId)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            return data;
         }
 
         function render() {
-            // Statistiques
             document.getElementById('totalCustomers').textContent = allCustomers.length;
 
             const totalVisits = allCustomers.reduce((sum, c) => sum + (c.visits || 0), 0);
             document.getElementById('totalVisits').textContent = totalVisits;
 
             const today = new Date().toDateString();
-            const visitsToday = allCustomers.reduce((sum, c) => {
-                const history = c.history || [];
-                return sum + history.filter(h => {
-                    const d = getDate(h.date);
-                    return d && d.toDateString() === today;
-                }).length;
+            const todayCount = allCustomers.reduce((sum, c) => {
+                // Estimation rapide; le détail exact est dans visits
+                return sum;
             }, 0);
-            document.getElementById('visitsToday').textContent = visitsToday;
+            // Le comptage exact des visites du jour nécessite la table visits
+            // (mis à jour par loadVisitsToday)
+            loadVisitsToday();
 
-            // Récompenses en attente
             const rewarded = allCustomers.filter(c => (c.visits || 0) >= LOYALTY_CONFIG.totalVisits);
             document.getElementById('rewardsPending').textContent = rewarded.length;
 
             if (rewarded.length > 0) {
                 document.getElementById('rewardAlert').style.display = 'block';
                 document.getElementById('rewardText').textContent =
-                    `${rewarded.length} client(s) ont mérité ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency} de crédit!`;
+                    `${rewarded.length} client(s) ont mérité ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency}!`;
                 document.getElementById('rewardList').innerHTML = rewarded.map(c => `
                     <div class="reward-item">
                         <span><strong>${c.name}</strong> — ${c.phone}</span>
@@ -247,6 +351,16 @@
             filterCustomers();
         }
 
+        async function loadVisitsToday() {
+            const startOfDay = new Date();
+            startOfDay.setHours(0, 0, 0, 0);
+            const { count } = await sb
+                .from('visits')
+                .select('*', { count: 'exact', head: true })
+                .gte('created_at', startOfDay.toISOString());
+            document.getElementById('visitsToday').textContent = count || 0;
+        }
+
         function filterCustomers() {
             const query = document.getElementById('searchBox').value.toLowerCase();
             const filtered = allCustomers.filter(c =>
@@ -256,74 +370,62 @@
             displayCustomers(filtered);
         }
 
-        function displayCustomers(customers) {
+        async function displayCustomers(customers) {
             const container = document.getElementById('customerList');
             if (customers.length === 0) {
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <div class="empty-state-icon">📋</div>
-                        <p>${allCustomers.length === 0 ? 'Aucun client inscrit pour le moment' : 'Aucun résultat'}</p>
-                    </div>`;
+                container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📋</div><p>${allCustomers.length === 0 ? 'Aucun client inscrit' : 'Aucun résultat'}</p></div>`;
                 return;
             }
 
             const total = LOYALTY_CONFIG.totalVisits;
-            container.innerHTML = customers.map(c => {
+
+            // Récupérer la dernière visite de chaque client affiché
+            const items = await Promise.all(customers.map(async (c) => {
                 const visits = c.visits || 0;
-                const regDate = getDate(c.registrationDate);
+                const regDate = c.created_at ? new Date(c.created_at) : null;
+                const last = await getLastVisit(c.id);
+
                 return `
                 <div class="customer-item">
                     <div class="customer-info">
                         <h3>${c.name} ${visits >= total ? '🎉' : ''}</h3>
                         <p>${c.phone}${regDate ? ' • Inscrit le ' + regDate.toLocaleDateString('fr-FR') : ''}</p>
+                        ${last ? `<div class="last-visit">Dernière visite: ${new Date(last.created_at).toLocaleDateString('fr-FR')}${last.employee ? ' par ' + last.employee.split('@')[0] : ''}</div>` : ''}
                         <div class="customer-id">${c.id}</div>
                     </div>
                     <div class="progress-mini">
-                        <div class="progress-bar-mini">
-                            <div class="progress-fill-mini" style="width: ${Math.min((visits/total)*100, 100)}%"></div>
-                        </div>
+                        <div class="progress-bar-mini"><div class="progress-fill-mini" style="width: ${Math.min((visits/total)*100, 100)}%"></div></div>
                         <span class="visit-count">${visits}/${total}</span>
                     </div>
                     <div style="display:flex; gap:6px;">
                         ${visits >= total ? `<button class="btn btn-success" onclick="resetCard('${c.id}')">Reset</button>` : ''}
-                        <button class="btn btn-danger" onclick="deleteCustomer('${c.id}', '${c.name.replace(/'/g, "\\'")}')">Suppr.</button>
+                        <button class="btn btn-danger" onclick="deleteCustomer('${c.id}')">Suppr.</button>
                     </div>
                 </div>`;
-            }).join('');
+            }));
+
+            container.innerHTML = items.join('');
         }
 
         async function resetCard(id) {
-            if (!confirm('Confirmer que le client a reçu sa récompense de 20€? La carte sera réinitialisée.')) return;
-            try {
-                await db.collection('customers').doc(id).update({
-                    visits: 0,
-                    history: []
-                });
-            } catch (error) {
-                console.error('Erreur:', error);
-                alert('Erreur lors de la réinitialisation');
-            }
+            if (!confirm('Confirmer la remise de la récompense et la réinitialisation?')) return;
+            const { error: e1 } = await sb.from('customers').update({ visits: 0 }).eq('id', id);
+            const { error: e2 } = await sb.from('visits').delete().eq('customer_id', id);
+            if (e1 || e2) alert('Erreur lors de la réinitialisation');
         }
 
-        async function deleteCustomer(id, name) {
-            if (!confirm(`Supprimer définitivement le client "${name}"?`)) return;
-            try {
-                await db.collection('customers').doc(id).delete();
-            } catch (error) {
-                console.error('Erreur:', error);
-                alert('Erreur lors de la suppression');
-            }
+        async function deleteCustomer(id) {
+            if (!confirm('Supprimer définitivement ce client?')) return;
+            const { error } = await sb.from('customers').delete().eq('id', id);
+            if (error) alert('Erreur lors de la suppression');
         }
 
         function exportData() {
-            if (allCustomers.length === 0) {
-                alert('Aucune donnée à exporter');
-                return;
-            }
+            if (allCustomers.length === 0) { alert('Aucune donnée'); return; }
 
             let csv = 'ID;Nom;Téléphone;Visites;Date inscription\n';
             allCustomers.forEach(c => {
-                const regDate = getDate(c.registrationDate);
+                const regDate = c.created_at ? new Date(c.created_at) : null;
                 csv += `${c.id};${c.name};${c.phone};${c.visits || 0};${regDate ? regDate.toLocaleDateString('fr-FR') : ''}\n`;
             });
 

@@ -3,11 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#667eea">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Fidélité">
     <title>Carte de Fidélité - Restaurant</title>
-    <!-- Firebase -->
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <!-- QR Code generator -->
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- QR Code -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -70,8 +75,7 @@
         .qr-section { display: flex; gap: 20px; align-items: center; position: relative; }
         .qr-box {
             width: 110px; height: 110px; background: white; border-radius: 12px;
-            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-            padding: 8px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 8px;
         }
         .qr-box img, .qr-box canvas { width: 94px !important; height: 94px !important; }
         .progress-section { flex: 1; }
@@ -104,18 +108,23 @@
             display: block; text-align: center; color: white;
             text-decoration: none; font-size: 14px; opacity: 0.8; padding: 8px;
         }
-        .loading {
-            display: none; text-align: center; padding: 20px; color: #666;
-        }
         .error-msg {
             display: none; background: #ffebee; color: #c62828; padding: 12px;
             border-radius: 12px; margin-bottom: 16px; font-size: 14px; text-align: center;
+        }
+        .install-btn {
+            display: none; width: 100%; padding: 14px; margin-top: 16px;
+            background: rgba(255,255,255,0.15); color: white; border: 2px solid rgba(255,255,255,0.4);
+            border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer;
+        }
+        .offline-note {
+            display: none; text-align: center; color: rgba(255,255,255,0.7);
+            font-size: 12px; padding: 8px;
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <!-- Formulaire d'inscription -->
         <div class="card" id="registrationForm">
             <div class="header">
                 <div class="logo">🍽️</div>
@@ -134,10 +143,9 @@
                 <input type="tel" id="phone" placeholder="+33 6 12 34 56 78" required>
             </div>
             <button class="btn" id="registerBtn" onclick="register()">Créer ma carte</button>
-            <div class="loading" id="loadingReg">Création en cours...</div>
+            <div style="text-align:center; padding:12px; color:#999; font-size:13px; display:none;" id="loadingReg">Création en cours...</div>
         </div>
 
-        <!-- Formulaire de connexion (client existant) -->
         <div class="card" id="loginForm" style="display:none;">
             <div class="header">
                 <div class="logo">👋</div>
@@ -149,10 +157,9 @@
                 <label for="loginPhone">Numéro de téléphone</label>
                 <input type="tel" id="loginPhone" placeholder="+33 6 12 34 56 78">
             </div>
-            <button class="btn" id="loginBtn" onclick="login()">Afficher ma carte</button>
+            <button class="btn" onclick="login()">Afficher ma carte</button>
         </div>
 
-        <!-- Carte de fidélité -->
         <div class="loyalty-card" id="loyaltyCard">
             <div class="card-header">
                 <span class="card-title">Carte de Fidélité</span>
@@ -177,7 +184,11 @@
                 <div class="history-title">Historique des visites</div>
                 <div id="historyList"></div>
             </div>
+
+            <button class="install-btn" id="installBtn">📲 Ajouter à l'écran d'accueil</button>
         </div>
+
+        <div class="offline-note" id="offlineNote">📴 Mode hors-ligne — connexion perdue</div>
 
         <div style="text-align:center;" id="switchLink">
             <a href="#" class="link-btn" onclick="showLogin()">Déjà inscrit? Retrouvez votre carte →</a>
@@ -186,27 +197,51 @@
         <a href="scan.html" class="link-btn">Accès employé →</a>
     </div>
 
-    <script src="firebase-config.js"></script>
+    <script src="supabase-config.js"></script>
     <script>
         let currentCustomerId = null;
-        let unsubscribe = null;
+        let channel = null;
+        let deferredInstallPrompt = null;
 
-        // Vérifier si un client est déjà connecté (session)
         window.onload = function() {
             const savedId = sessionStorage.getItem('customerId');
-            if (savedId) {
-                loadCustomer(savedId);
+            if (savedId) loadCustomer(savedId);
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
             }
+
+            // Détection hors-ligne
+            window.addEventListener('offline', () => {
+                document.getElementById('offlineNote').style.display = 'block';
+            });
+            window.addEventListener('online', () => {
+                document.getElementById('offlineNote').style.display = 'none';
+            });
         };
+
+        // PWA install
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            document.getElementById('installBtn').style.display = 'block';
+        });
+
+        document.getElementById('installBtn').addEventListener('click', async () => {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const result = await deferredInstallPrompt.userChoice;
+                if (result.outcome === 'accepted') {
+                    document.getElementById('installBtn').style.display = 'none';
+                }
+                deferredInstallPrompt = null;
+            }
+        });
 
         function showError(elementId, message) {
             const el = document.getElementById(elementId);
-            if (message) {
-                el.textContent = message;
-                el.style.display = 'block';
-            } else {
-                el.style.display = 'none';
-            }
+            if (message) { el.textContent = message; el.style.display = 'block'; }
+            else { el.style.display = 'none'; }
         }
 
         function showLogin() {
@@ -234,31 +269,33 @@
             document.getElementById('loadingReg').style.display = 'block';
 
             try {
-                // Vérifier si le téléphone existe déjà
-                const existing = await db.collection('customers')
-                    .where('phone', '==', phone).limit(1).get();
+                // Déjà inscrit avec ce téléphone?
+                const { data: existing, error: errExisting } = await sb
+                    .from('customers')
+                    .select('id')
+                    .eq('phone', phone)
+                    .maybeSingle();
 
-                if (!existing.empty) {
-                    const doc = existing.docs[0];
-                    sessionStorage.setItem('customerId', doc.id);
-                    loadCustomer(doc.id);
+                if (existing) {
+                    sessionStorage.setItem('customerId', existing.id);
+                    loadCustomer(existing.id);
                     return;
                 }
 
                 const customerId = generateId();
-                await db.collection('customers').doc(customerId).set({
+                const { error } = await sb.from('customers').insert({
+                    id: customerId,
                     name: name,
-                    phone: phone,
-                    visits: 0,
-                    history: [],
-                    registrationDate: firebase.firestore.FieldValue.serverTimestamp()
+                    phone: phone
                 });
+
+                if (error) throw error;
 
                 sessionStorage.setItem('customerId', customerId);
                 loadCustomer(customerId);
             } catch (error) {
                 console.error('Erreur:', error);
-                showError('errorMsg', 'Erreur de connexion. Vérifiez votre configuration Firebase.');
+                showError('errorMsg', 'Erreur de connexion. Vérifiez la configuration.');
                 btn.disabled = false;
                 document.getElementById('loadingReg').style.display = 'none';
             }
@@ -273,17 +310,21 @@
             }
 
             try {
-                const snapshot = await db.collection('customers')
-                    .where('phone', '==', phone).limit(1).get();
+                const { data, error } = await sb
+                    .from('customers')
+                    .select('id')
+                    .eq('phone', phone)
+                    .maybeSingle();
 
-                if (snapshot.empty) {
+                if (error) throw error;
+
+                if (!data) {
                     showError('errorMsgLogin', 'Aucune carte trouvée avec ce numéro');
                     return;
                 }
 
-                const doc = snapshot.docs[0];
-                sessionStorage.setItem('customerId', doc.id);
-                loadCustomer(doc.id);
+                sessionStorage.setItem('customerId', data.id);
+                loadCustomer(data.id);
             } catch (error) {
                 console.error('Erreur:', error);
                 showError('errorMsgLogin', 'Erreur de connexion');
@@ -292,21 +333,56 @@
 
         function loadCustomer(customerId) {
             currentCustomerId = customerId;
+            if (channel) sb.removeChannel(channel);
 
-            // Écouter les changements en temps réel
-            if (unsubscribe) unsubscribe();
+            // Temps réel: changements du client + nouvelles visites
+            channel = sb.channel('customer-' + customerId)
+                .on('postgres_changes',
+                    { event: 'UPDATE', schema: 'public', table: 'customers', filter: 'id=eq.' + customerId },
+                    (payload) => displayCustomer(payload.new.id, payload.new))
+                .on('postgres_changes',
+                    { event: 'INSERT', schema: 'public', table: 'visits', filter: 'customer_id=eq.' + customerId },
+                    () => refreshHistory(customerId))
+                .subscribe();
 
-            unsubscribe = db.collection('customers').doc(customerId)
-                .onSnapshot((doc) => {
-                    if (!doc.exists) {
-                        sessionStorage.removeItem('customerId');
-                        location.reload();
-                        return;
-                    }
-                    displayCustomer(doc.id, doc.data());
-                }, (error) => {
-                    console.error('Erreur temps réel:', error);
-                });
+            fetchCustomer(customerId);
+        }
+
+        async function fetchCustomer(customerId) {
+            const { data, error } = await sb
+                .from('customers')
+                .select('*')
+                .eq('id', customerId)
+                .single();
+
+            if (error || !data) {
+                sessionStorage.removeItem('customerId');
+                location.reload();
+                return;
+            }
+            displayCustomer(data.id, data);
+            refreshHistory(customerId);
+        }
+
+        async function refreshHistory(customerId) {
+            const { data } = await sb
+                .from('visits')
+                .select('created_at, employee')
+                .eq('customer_id', customerId)
+                .order('created_at', { ascending: false })
+                .limit(5);
+
+            if (!data || data.length === 0) {
+                document.getElementById('historySection').style.display = 'none';
+                return;
+            }
+
+            document.getElementById('historySection').style.display = 'block';
+            document.getElementById('historyList').innerHTML = data.map(h => {
+                const d = new Date(h.created_at);
+                const emp = h.employee ? ' · par ' + h.employee.split('@')[0] : '';
+                return `<div class="history-item">• ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})}${emp}</div>`;
+            }).join('');
         }
 
         function displayCustomer(id, data) {
@@ -318,7 +394,6 @@
             document.getElementById('displayName').textContent = data.name;
             document.getElementById('displayPhone').textContent = data.phone;
 
-            // Générer le QR code (une seule fois)
             const qrContainer = document.getElementById('qrCode');
             if (!qrContainer.hasChildNodes()) {
                 new QRCode(qrContainer, {
@@ -333,7 +408,6 @@
             const visits = data.visits || 0;
             const total = LOYALTY_CONFIG.totalVisits;
 
-            // Points de visite
             const dotsContainer = document.getElementById('dots');
             dotsContainer.innerHTML = '';
             for (let i = 1; i <= total; i++) {
@@ -345,28 +419,14 @@
                 dotsContainer.appendChild(dot);
             }
 
-            document.getElementById('progressText').textContent =
-                `${visits}/${total} visites`;
+            document.getElementById('progressText').textContent = `${visits}/${total} visites`;
 
-            // Bannière de récompense
             if (visits >= total) {
                 document.getElementById('rewardBanner').style.display = 'block';
                 document.getElementById('cardStatus').textContent = '🎉 Récompense!';
             } else {
                 document.getElementById('rewardBanner').style.display = 'none';
                 document.getElementById('cardStatus').textContent = 'Active';
-            }
-
-            // Historique
-            const history = data.history || [];
-            if (history.length > 0) {
-                document.getElementById('historySection').style.display = 'block';
-                document.getElementById('historyList').innerHTML = history
-                    .slice(-5).reverse()
-                    .map(h => {
-                        const d = h.date && h.date.toDate ? h.date.toDate() : new Date(h.date);
-                        return `<div class="history-item">• ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})}</div>`;
-                    }).join('');
             }
         }
     </script>

@@ -4,10 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scanner - Espace Employé</title>
-    <!-- Firebase -->
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-    <!-- Scanner QR (caméra) -->
+    <!-- Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Scanner QR -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -23,14 +22,43 @@
         h1 { font-size: 24px; margin-bottom: 8px; }
         .subtitle { color: #888; font-size: 14px; }
 
-        .scanner-box {
-            background: #2a2a2a; border-radius: 20px; padding: 24px;
-            margin-bottom: 24px; text-align: center;
+        .login-box {
+            background: #2a2a2a; border-radius: 20px; padding: 32px;
+            max-width: 400px; margin: 60px auto;
         }
-        #qrReader {
-            width: 100%; border-radius: 16px; overflow: hidden;
-            background: #000; min-height: 250px;
+        .login-box h2 { text-align: center; margin-bottom: 24px; font-size: 22px; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 8px; color: #aaa; font-size: 14px; }
+        .form-group input {
+            width: 100%; padding: 14px; background: #333; border: 2px solid #444;
+            border-radius: 12px; color: white; font-size: 15px;
         }
+        .form-group input:focus { outline: none; border-color: #667eea; }
+        .login-btn {
+            width: 100%; padding: 16px; background: #667eea; color: white;
+            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
+            cursor: pointer; margin-top: 8px;
+        }
+        .login-btn:hover { background: #5568d3; }
+        .login-error {
+            display: none; background: rgba(244,67,54,0.2); color: #f44336;
+            padding: 12px; border-radius: 10px; margin-bottom: 16px;
+            font-size: 14px; text-align: center;
+        }
+        .employee-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: rgba(102, 126, 234, 0.2); color: #8ea2f5;
+            padding: 6px 14px; border-radius: 20px; font-size: 13px;
+        }
+        .logout-btn {
+            background: none; border: 1px solid #444; color: #888;
+            padding: 4px 12px; border-radius: 8px; font-size: 12px;
+            cursor: pointer; margin-left: 8px;
+        }
+        .logout-btn:hover { color: white; border-color: #888; }
+
+        .scanner-box { background: #2a2a2a; border-radius: 20px; padding: 24px; margin-bottom: 24px; text-align: center; }
+        #qrReader { width: 100%; border-radius: 16px; overflow: hidden; background: #000; min-height: 250px; }
         #qrReader video { width: 100% !important; border-radius: 16px; }
         .scan-toggle {
             margin-top: 16px; padding: 12px 24px; background: #333;
@@ -65,14 +93,8 @@
         .visit-badge { background: #667eea; padding: 4px 12px; border-radius: 20px; font-size: 14px; }
         .customer-phone { color: #888; font-size: 14px; }
 
-        .progress-bar {
-            height: 8px; background: #444; border-radius: 4px;
-            margin: 16px 0; overflow: hidden;
-        }
-        .progress-fill {
-            height: 100%; background: linear-gradient(90deg, #667eea, #764ba2);
-            border-radius: 4px; transition: width 0.5s ease;
-        }
+        .progress-bar { height: 8px; background: #444; border-radius: 4px; margin: 16px 0; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 4px; transition: width 0.5s ease; }
 
         .visit-dots { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
         .dot {
@@ -106,21 +128,38 @@
             margin-bottom: 8px; display: flex; justify-content: space-between;
             font-size: 14px;
         }
-        .camera-note { font-size: 12px; color: #666; margin-top: 8px; }
+        .scan-employee { color: #888; font-size: 12px; }
     </style>
 </head>
 <body>
-    <div class="container">
+    <!-- Connexion employé -->
+    <div class="login-box" id="loginBox">
+        <h2>🔐 Espace employé</h2>
+        <div class="login-error" id="loginError"></div>
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input type="email" id="email" placeholder="employe@restaurant.fr">
+        </div>
+        <div class="form-group">
+            <label for="password">Mot de passe</label>
+            <input type="password" id="password" placeholder="••••••••">
+        </div>
+        <button class="login-btn" onclick="login()">Se connecter</button>
+    </div>
+
+    <!-- Application -->
+    <div class="container" id="appContent" style="display:none;">
         <div class="header">
             <h1>📷 Scanner une visite</h1>
-            <p class="subtitle">Scannez le QR code du client ou entrez son ID manuellement</p>
+            <p class="subtitle">
+                <span class="employee-badge">👤 <span id="employeeName"></span></span>
+                <button class="logout-btn" onclick="logout()">Déconnexion</button>
+            </p>
         </div>
 
-        <!-- Scanner caméra -->
         <div class="scanner-box">
             <div id="qrReader"></div>
             <button class="scan-toggle" id="cameraBtn" onclick="toggleCamera()">📷 Activer la caméra</button>
-            <div class="camera-note">La caméra nécessite HTTPS (ou localhost)</div>
 
             <div class="manual-input">
                 <input type="text" id="customerId" placeholder="ID Client (ex: CUST-XXXXX)" onkeypress="handleKeyPress(event)">
@@ -128,7 +167,6 @@
             </div>
         </div>
 
-        <!-- Informations client -->
         <div class="customer-info" id="customerInfo">
             <div class="customer-header">
                 <span class="customer-name" id="custName"></span>
@@ -152,7 +190,6 @@
             </div>
         </div>
 
-        <!-- Scans récents -->
         <div class="recent-scans" id="recentScans" style="display: none;">
             <div class="recent-title">Scans récents (cet appareil)</div>
             <div id="scanList"></div>
@@ -164,17 +201,52 @@
         </div>
     </div>
 
-    <script src="firebase-config.js"></script>
+    <script src="supabase-config.js"></script>
     <script>
         let currentCustomer = null;
         let currentCustomerId = null;
         let html5QrCode = null;
         let cameraActive = false;
+        let currentEmployee = null;
         let recentScans = JSON.parse(localStorage.getItem('recentScans') || '[]');
 
-        window.onload = function() {
-            displayRecentScans();
-        };
+        // ============ AUTHENTIFICATION ============
+        sb.auth.onAuthStateChange((event, session) => {
+            if (session && session.user) {
+                currentEmployee = session.user.email;
+                document.getElementById('loginBox').style.display = 'none';
+                document.getElementById('appContent').style.display = 'block';
+                document.getElementById('employeeName').textContent = currentEmployee;
+                displayRecentScans();
+            } else {
+                currentEmployee = null;
+                document.getElementById('loginBox').style.display = 'block';
+                document.getElementById('appContent').style.display = 'none';
+            }
+        });
+
+        async function login() {
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const errorEl = document.getElementById('loginError');
+
+            if (!email || !password) {
+                errorEl.textContent = 'Veuillez remplir tous les champs';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            const { error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) {
+                errorEl.textContent = 'Email ou mot de passe incorrect';
+                errorEl.style.display = 'block';
+            }
+        }
+
+        async function logout() {
+            stopCamera();
+            await sb.auth.signOut();
+        }
 
         // ============ CAMÉRA QR ============
         function toggleCamera() {
@@ -199,14 +271,14 @@
                     { facingMode: 'environment' },
                     { fps: 10, qrbox: { width: 200, height: 200 } },
                     onScanSuccess,
-                    () => {} // erreurs de scan ignorées
+                    () => {}
                 );
                 cameraActive = true;
                 btn.textContent = '⏹️ Arrêter la caméra';
             } catch (err) {
                 console.error('Erreur caméra:', err);
                 btn.textContent = '📷 Caméra indisponible';
-                alert('Impossible d\'accéder à la caméra. Vérifiez les permissions et utilisez HTTPS.\n\nVous pouvez aussi entrer l\'ID manuellement.');
+                alert("Impossible d'accéder à la caméra. Vérifiez les permissions et utilisez HTTPS. Vous pouvez aussi entrer l'ID manuellement.");
             }
             btn.disabled = false;
         }
@@ -218,16 +290,14 @@
         }
 
         function onScanSuccess(decodedText) {
-            // Arrêter la caméra après un scan réussi
             stopCamera();
             cameraActive = false;
             document.getElementById('cameraBtn').textContent = '📷 Activer la caméra';
-
             document.getElementById('customerId').value = decodedText.trim();
             lookupCustomer();
         }
 
-        // ============ RECHERCHE CLIENT ============
+        // ============ RECHERCHE & VALIDATION ============
         function handleKeyPress(e) {
             if (e.key === 'Enter') lookupCustomer();
         }
@@ -237,19 +307,20 @@
             if (!id) return;
 
             hideAlerts();
-            try {
-                const doc = await db.collection('customers').doc(id).get();
-                if (!doc.exists) {
-                    showAlert('error', 'Client non trouvé: ' + id);
-                    return;
-                }
-                currentCustomerId = doc.id;
-                currentCustomer = doc.data();
-                displayCustomer();
-            } catch (error) {
-                console.error('Erreur:', error);
-                showAlert('error', 'Erreur de connexion à la base de données');
+            const { data, error } = await sb
+                .from('customers')
+                .select('*')
+                .eq('id', id)
+                .maybeSingle();
+
+            if (error || !data) {
+                showAlert('error', 'Client non trouvé: ' + id);
+                return;
             }
+
+            currentCustomerId = data.id;
+            currentCustomer = data;
+            displayCustomer();
         }
 
         function displayCustomer() {
@@ -261,8 +332,7 @@
 
             const total = LOYALTY_CONFIG.totalVisits;
             const visits = currentCustomer.visits || 0;
-            const percentage = (visits / total) * 100;
-            document.getElementById('progressFill').style.width = percentage + '%';
+            document.getElementById('progressFill').style.width = (visits / total) * 100 + '%';
 
             const dotsContainer = document.getElementById('visitDots');
             dotsContainer.innerHTML = '';
@@ -276,84 +346,69 @@
             }
 
             if (visits >= total) {
-                showAlert('warning', '⚠️ Ce client a atteint la récompense! Validez la remise de 20€ puis réinitialisez.');
+                showAlert('warning', '⚠️ Récompense atteinte! Validez la remise puis réinitialisez via le tableau de bord.');
                 document.getElementById('validateBtn').disabled = true;
             } else {
                 document.getElementById('validateBtn').disabled = false;
             }
-
-            document.getElementById('customerInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
-        // ============ VALIDATION VISITE ============
         async function validateVisit() {
-            if (!currentCustomerId) return;
+            if (!currentCustomerId || !currentEmployee) return;
             const btn = document.getElementById('validateBtn');
             btn.disabled = true;
 
-            try {
-                const customerRef = db.collection('customers').doc(currentCustomerId);
+            // Appel RPC atomique (anti-fraude + transaction côté serveur)
+            const { data, error } = await sb.rpc('increment_visit', {
+                p_customer_id: currentCustomerId,
+                p_employee: currentEmployee
+            });
 
-                // Transaction pour éviter les doubles scans simultanés
-                await db.runTransaction(async (transaction) => {
-                    const doc = await transaction.get(customerRef);
-                    if (!doc.exists) throw new Error('Client introuvable');
-
-                    const data = doc.data();
-                    const visits = data.visits || 0;
-                    const total = LOYALTY_CONFIG.totalVisits;
-
-                    if (visits >= total) throw new Error('Récompense déjà atteinte');
-
-                    // Anti-fraude : vérifier le dernier scan du jour
-                    const history = data.history || [];
-                    const today = new Date().toDateString();
-                    const lastVisit = history.length > 0 ? history[history.length - 1] : null;
-                    if (lastVisit) {
-                        const lastDate = lastVisit.date && lastVisit.date.toDate ? lastVisit.date.toDate() : new Date(lastVisit.date);
-                        if (lastDate.toDateString() === today) {
-                            throw new Error('ALREADY_SCANNED_TODAY');
-                        }
-                    }
-
-                    transaction.update(customerRef, {
-                        visits: visits + 1,
-                        history: firebase.firestore.FieldValue.arrayUnion({
-                            date: firebase.firestore.FieldValue.serverTimestamp()
-                        })
-                    });
-                });
-
-                // Recharger le client
-                const updated = await customerRef.get();
-                currentCustomer = updated.data();
-                displayCustomer();
-
-                // Scans récents
-                recentScans.unshift({
-                    name: currentCustomer.name,
-                    time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
-                    visitNum: currentCustomer.visits
-                });
-                recentScans = recentScans.slice(0, 5);
-                localStorage.setItem('recentScans', JSON.stringify(recentScans));
-                displayRecentScans();
-
-                const total = LOYALTY_CONFIG.totalVisits;
-                if (currentCustomer.visits >= total) {
-                    showAlert('success', `🎉 ${currentCustomer.visits}/${total}! Le client gagne ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency}!`);
-                } else {
-                    showAlert('success', `✓ Visite validée! Plus que ${total - currentCustomer.visits} avant la récompense.`);
-                }
-            } catch (error) {
+            if (error) {
                 console.error('Erreur:', error);
-                if (error.message === 'ALREADY_SCANNED_TODAY') {
-                    showAlert('error', '⚠️ Ce client a déjà été scanné aujourd\'hui!');
-                } else if (error.message === 'Récompense déjà atteinte') {
-                    showAlert('warning', 'Récompense déjà atteinte. Réinitialisez la carte côté admin.');
-                } else {
-                    showAlert('error', 'Erreur lors de la validation');
-                }
+                showAlert('error', 'Erreur lors de la validation');
+                btn.disabled = false;
+                return;
+            }
+
+            const result = data;
+
+            if (result.error === 'not_found') {
+                showAlert('error', 'Client introuvable');
+                btn.disabled = false;
+                return;
+            }
+            if (result.error === 'already_today') {
+                showAlert('error', '⚠️ Ce client a déjà été scanné aujourd hui!');
+                btn.disabled = false;
+                return;
+            }
+            if (result.error === 'reward_reached') {
+                showAlert('warning', 'Récompense déjà atteinte. Réinitialisez via le tableau de bord.');
+                btn.disabled = false;
+                return;
+            }
+
+            // Succès
+            const newVisits = result.visits;
+            currentCustomer.visits = newVisits;
+            displayCustomer();
+
+            recentScans.unshift({
+                name: currentCustomer.name,
+                employee: currentEmployee,
+                time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+                visitNum: newVisits
+            });
+            recentScans = recentScans.slice(0, 5);
+            localStorage.setItem('recentScans', JSON.stringify(recentScans));
+            displayRecentScans();
+
+            const total = LOYALTY_CONFIG.totalVisits;
+            if (newVisits >= total) {
+                showAlert('success', `🎉 ${newVisits}/${total}! Le client gagne ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency}! Un SMS vient d'être envoyé.`);
+            } else {
+                showAlert('success', `✓ Visite validée! Plus que ${total - newVisits} avant la récompense.`);
             }
             btn.disabled = false;
         }
@@ -381,7 +436,7 @@
             if (recentScans.length === 0) return;
             document.getElementById('recentScans').style.display = 'block';
             document.getElementById('scanList').innerHTML = recentScans
-                .map(s => `<div class="scan-item"><span>${s.name}</span><span>${s.time} • Visite ${s.visitNum}</span></div>`)
+                .map(s => `<div class="scan-item"><div><div>${s.name}</div><div class="scan-employee">par ${s.employee}</div></div><span>${s.time} • V${s.visitNum}</span></div>`)
                 .join('');
         }
     </script>
