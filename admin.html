@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Administration - Carte de fidélité</title>
+<style>
+:root { --c1: #667eea; --c2: #764ba2; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f8; min-height: 100vh; color: #222; }
+header { background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+header h1 { font-size: 18px; margin: 0; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.stat .label { font-size: 13px; color: #666; }
+.stat .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+.card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 16px; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.alert { background: #fff3cd; border-radius: 10px; padding: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn { border: 0; border-radius: 8px; padding: 9px 14px; font-size: 14px; cursor: pointer; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; font-weight: 600; }
+.btn.light { background: #eef0f7; color: #333; }
+.btn:disabled { opacity: .6; cursor: default; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.toolbar input { flex: 1; min-width: 180px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 10px 6px; border-bottom: 1px solid #eee; }
+th { color: #666; font-weight: 600; font-size: 13px; }
+.badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: #eef0f7; color: #333; }
+.badge.gold { background: #fff3cd; color: #7a5b00; }
+.lock { position: fixed; inset: 0; background: #f3f4f8; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.lock .box { background: #fff; padding: 24px; border-radius: 16px; width: 100%; max-width: 340px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+.lock input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; margin: 8px 0; }
+.err { color: #c0392b; font-size: 14px; min-height: 18px; }
+.hidden { display: none !important; }
+.tablewrap { overflow-x: auto; }
+.notice { color: #a12a20; font-size: 14px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+
+<div class="lock" id="lock">
+  <div class="box">
+    <h2>Accès administrateur</h2>
+    <input id="pin" type="password" placeholder="Code d'accès" inputmode="numeric">
+    <div class="err" id="pinErr"></div>
+    <button class="btn" id="pinBtn" style="width:100%">Entrer</button>
+  </div>
+</div>
+
+<header>
+  <h1>Tableau de bord - Carte de fidélité</h1>
+  <button class="btn light" id="resetAll">Réinitialiser toutes les cartes</button>
+</header>
+
+<div class="wrap hidden" id="app">
+  <p class="notice hidden" id="netErr">Connexion à la base impossible. Les données affichées peuvent être anciennes.</p>
+  <div class="stats">
+    <div class="stat"><div class="label">Clients inscrits</div><div class="value" id="sClients">0</div></div>
+    <div class="stat"><div class="label">Visites aujourd'hui</div><div class="value" id="sToday">0</div></div>
+    <div class="stat"><div class="label">Récompenses en attente</div><div class="value" id="sPending">0</div></div>
+    <div class="stat"><div class="label">Crédits distribués</div><div class="value" id="sCredit">0 €</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Récompenses en attente</h2>
+    <div id="alerts"></div>
+    <p id="noAlerts" style="color:#777;font-size:14px;margin:0">Aucune récompense en attente.</p>
+  </div>
+
+  <div class="card">
+    <h2>Clients</h2>
+    <div class="toolbar">
+      <input id="search" type="text" placeholder="Rechercher par nom, téléphone ou identifiant">
+      <button class="btn light" id="exportBtn">Export CSV</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Nom</th><th>Téléphone</th><th>Identifiant</th><th>Visites</th><th>Statut</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+var SB_URL = 'https://odmavsrawihaimgzjkat.supabase.co/rest/v1';
+var SB_KEY = 'sb_publishable_YrkHvvTsQ81GeFn5AVLgkw_rK5NWnDa';
+var ADMIN_PIN = '1234'; // À modifier avant mise en ligne
+var MAX_VISITS = 10;
+var REWARD = 20;
+var clientsCache = [];
+
+function sb(method, path, body, prefer) {
+  var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+  if (prefer) h['Prefer'] = prefer;
+  return fetch(SB_URL + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.status === 204 ? null : r.json();
+    });
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function today() { return new Date().toLocaleDateString('en-CA'); }
+
+document.getElementById('pinBtn').addEventListener('click', tryPin);
+document.getElementById('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPin(); });
+function tryPin() {
+  if (document.getElementById('pin').value === ADMIN_PIN) {
+    sessionStorage.setItem('fidelite_admin', '1');
+    unlock();
+  } else {
+    document.getElementById('pinErr').textContent = 'Code incorrect.';
+  }
+}
+function unlock() {
+  document.getElementById('lock').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  render();
+}
+if (sessionStorage.getItem('fidelite_admin') === '1') unlock();
+
+function render() {
+  var startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+  Promise.all([
+    sb('GET', '/clients?select=*&order=name.asc'),
+    sb('GET', '/history?select=id&ok=eq.true&at=gte.' + encodeURIComponent(startOfDay.toISOString()))
+  ]).then(function (res) {
+    clientsCache = res[0];
+    var todayCount = res[1].length;
+    document.getElementById('netErr').classList.add('hidden');
+
+    var list = clientsCache;
+    var pending = list.filter(function (c) { return c.reward_pending; });
+    var credit = list.reduce(function (sum, c) { return sum + (c.rewards_given || 0) * REWARD; }, 0);
+
+    document.getElementById('sClients').textContent = list.length;
+    document.getElementById('sToday').textContent = todayCount;
+    document.getElementById('sPending').textContent = pending.length;
+    document.getElementById('sCredit').textContent = credit + ' €';
+
+    document.getElementById('alerts').innerHTML = pending.map(function (c) {
+      return '<div class="alert"><span><b>' + esc(c.name) + '</b> (' + esc(c.phone) + ') : ' + MAX_VISITS + ' visites, ' + REWARD + ' € à offrir</span>' +
+        '<button class="btn" data-action="claim" data-id="' + esc(c.id) + '">Valider la récompense</button></div>';
+    }).join('');
+    document.getElementById('noAlerts').style.display = pending.length ? 'none' : 'block';
+
+    var q = document.getElementById('search').value.trim().toLowerCase();
+    var filtered = list.filter(function (c) {
+      if (!q) return true;
+      return (c.name + ' ' + c.phone + ' ' + c.id).toLowerCase().indexOf(q) !== -1;
+    });
+
+    document.getElementById('rows').innerHTML = filtered.map(function (c) {
+      var status = c.reward_pending ? '<span class="badge gold">Récompense due</span>' : '<span class="badge">En cours</span>';
+      return '<tr>' +
+        '<td>' + esc(c.name) + '</td>' +
+        '<td>' + esc(c.phone) + '</td>' +
+        '<td>' + esc(c.id) + '</td>' +
+        '<td>' + c.visits + ' / ' + MAX_VISITS + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td><button class="btn light" data-action="reset" data-id="' + esc(c.id) + '">Réinitialiser</button></td>' +
+        '</tr>';
+    }).join('') || '<tr><td colspan="6" style="color:#777">Aucun client.</td></tr>';
+  }).catch(function () {
+    document.getElementById('netErr').classList.remove('hidden');
+  });
+}
+
+document.getElementById('search').addEventListener('input', render);
+
+function findClient(id) {
+  for (var i = 0; i < clientsCache.length; i++) if (clientsCache[i].id === id) return clientsCache[i];
+  return null;
+}
+
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  var id = btn.getAttribute('data-id');
+  var c = findClient(id);
+  if (!c) return;
+  var path = '/clients?id=eq.' + encodeURIComponent(id);
+  var p;
+
+  if (btn.getAttribute('data-action') === 'claim') {
+    if (!confirm('Confirmer la remise de la récompense de ' + REWARD + ' € à ' + c.name + ' ?')) return;
+    p = sb('PATCH', path, { rewards_given: (c.rewards_given || 0) + 1, reward_pending: false, visits: 0, last_scan: null }, 'return=minimal');
+  } else {
+    if (!confirm('Réinitialiser la carte de ' + c.name + ' ?')) return;
+    p = sb('PATCH', path, { visits: 0, reward_pending: false, last_scan: null }, 'return=minimal');
+  }
+  btn.disabled = true;
+  p.then(render).catch(function () { alert('Erreur de connexion. Réessayez.'); btn.disabled = false; });
+});
+
+document.getElementById('resetAll').addEventListener('click', function () {
+  if (!confirm('Réinitialiser TOUTES les cartes à zéro ? Cette action est irréversible.')) return;
+  sb('PATCH', '/clients?id=not.is.null', { visits: 0, reward_pending: false, last_scan: null }, 'return=minimal')
+    .then(render)
+    .catch(function () { alert('Erreur de connexion. Réessayez.'); });
+});
+
+document.getElementById('exportBtn').addEventListener('click', function () {
+  var rows = [['Nom', 'Téléphone', 'Identifiant', 'Visites', 'Récompense due', 'Récompenses données', 'Date d\'inscription']];
+  clientsCache.forEach(function (c) {
+    rows.push([c.name, c.phone, c.id, c.visits, c.reward_pending ? 'oui' : 'non', c.rewards_given || 0, c.created || '']);
+  });
+  var csv = rows.map(function (r) {
+    return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';');
+  }).join('\n');
+  var blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'clients_fidelite_' + today() + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+setInterval(function () {
+  if (!document.getElementById('app').classList.contains('hidden')) render();
+}, 5000);
+</script>
+</body>
+</html>

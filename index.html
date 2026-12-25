@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ma carte de fidélité</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root { --c1: #667eea; --c2: #764ba2; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f8; min-height: 100vh; display: flex; justify-content: center; padding: 24px 16px; color: #222; }
+.wrap { width: 100%; max-width: 420px; }
+.card { background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 24px; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: #666; font-size: 14px; margin: 0 0 16px; }
+label { display: block; font-size: 14px; color: #444; margin: 12px 0 4px; }
+input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; }
+button.primary { width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.err { color: #c0392b; font-size: 14px; min-height: 18px; margin-top: 8px; }
+.hero { background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 8px 0 16px; }
+.stamp { aspect-ratio: 1; border-radius: 50%; border: 2px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #aaa; font-weight: 600; font-size: 14px; }
+.stamp.on { background: var(--c1); border: 2px solid var(--c1); color: #fff; }
+.qr { display: flex; justify-content: center; margin: 12px 0 8px; }
+.reward { background: #fff3cd; color: #7a5b00; border-radius: 12px; padding: 14px; text-align: center; font-weight: 600; margin-bottom: 16px; }
+.muted { color: #777; font-size: 13px; text-align: center; margin: 4px 0 0; }
+.linkbtn { background: none; border: 0; color: #667eea; font-size: 14px; cursor: pointer; text-decoration: underline; margin-top: 12px; display: block; width: 100%; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="register" class="card hidden">
+    <h1>Bienvenue</h1>
+    <p class="sub">Créez votre carte de fidélité en quelques secondes. 10 visites = 20 € de crédit d'achat.</p>
+    <label for="name">Nom complet</label>
+    <input id="name" type="text" autocomplete="name">
+    <label for="phone">Téléphone</label>
+    <input id="phone" type="tel" autocomplete="tel">
+    <div id="regErr" class="err"></div>
+    <button class="primary" id="regBtn">Créer ma carte</button>
+  </div>
+
+  <div id="cardView" class="hidden">
+    <div class="hero">
+      <p style="margin: 0; font-size: 13px; opacity: .9;">Restaurant</p>
+      <p style="margin: 4px 0 0; font-size: 20px; font-weight: 600;" id="welcome"></p>
+    </div>
+    <div id="rewardBox" class="reward hidden">Félicitations ! Votre récompense de 20 € est prête. Présentez votre carte en caisse.</div>
+    <div class="card">
+      <p style="margin: 0; font-size: 14px; color: #444;"><span id="visitCount">0</span> / 10 visites</p>
+      <div class="grid" id="stamps"></div>
+      <p class="muted">Présentez ce QR code à chaque visite.</p>
+      <div class="qr" id="qr"></div>
+      <p class="muted" id="cardId"></p>
+    </div>
+    <button class="linkbtn" id="logoutBtn">Changer de carte sur cet appareil</button>
+  </div>
+
+</div>
+
+<script>
+var SB_URL = 'https://odmavsrawihaimgzjkat.supabase.co/rest/v1';
+var SB_KEY = 'sb_publishable_YrkHvvTsQ81GeFn5AVLgkw_rK5NWnDa';
+var ME_KEY = 'fidelite_me';
+
+function sb(method, path, body, prefer) {
+  var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+  if (prefer) h['Prefer'] = prefer;
+  return fetch(SB_URL + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.status === 204 ? null : r.json();
+    });
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function newId() {
+  return 'CL-' + Math.random().toString(36).substring(2, 6).toUpperCase() + Date.now().toString(36).slice(-4).toUpperCase();
+}
+
+function showRegister() {
+  document.getElementById('register').classList.remove('hidden');
+  document.getElementById('cardView').classList.add('hidden');
+}
+function showCard() {
+  document.getElementById('register').classList.add('hidden');
+  document.getElementById('cardView').classList.remove('hidden');
+  render();
+}
+
+document.getElementById('regBtn').addEventListener('click', function () {
+  var btn = this;
+  var name = document.getElementById('name').value.trim();
+  var phone = document.getElementById('phone').value.trim();
+  var err = document.getElementById('regErr');
+  if (name.length < 2) { err.textContent = 'Veuillez saisir votre nom.'; return; }
+  if (phone.replace(/\D/g, '').length < 8) { err.textContent = 'Numéro de téléphone invalide.'; return; }
+
+  btn.disabled = true;
+  var id = newId();
+  sb('POST', '/clients', { id: id, name: name, phone: phone, visits: 0, reward_pending: false, rewards_given: 0 }, 'return=minimal')
+    .then(function () {
+      localStorage.setItem(ME_KEY, id);
+      err.textContent = '';
+      showCard();
+    })
+    .catch(function () { err.textContent = 'Connexion impossible. Réessayez.'; })
+    .then(function () { btn.disabled = false; });
+});
+
+document.getElementById('logoutBtn').addEventListener('click', function () {
+  if (confirm('Vous ne verrez plus cette carte sur cet appareil. Continuer ?')) {
+    localStorage.removeItem(ME_KEY);
+    showRegister();
+  }
+});
+
+function render() {
+  var id = localStorage.getItem(ME_KEY);
+  if (!id) { showRegister(); return; }
+  sb('GET', '/clients?id=eq.' + encodeURIComponent(id) + '&select=*')
+    .then(function (rows) {
+      var c = rows[0];
+      if (!c) { localStorage.removeItem(ME_KEY); showRegister(); return; }
+      document.getElementById('welcome').textContent = 'Bonjour ' + c.name;
+      document.getElementById('visitCount').textContent = c.visits;
+      document.getElementById('cardId').textContent = 'Identifiant : ' + c.id;
+      document.getElementById('rewardBox').classList.toggle('hidden', !c.reward_pending);
+
+      var stamps = '';
+      for (var i = 1; i <= 10; i++) {
+        stamps += '<div class="stamp' + (i <= c.visits ? ' on' : '') + '">' + (i <= c.visits ? '&#10003;' : i) + '</div>';
+      }
+      document.getElementById('stamps').innerHTML = stamps;
+
+      var qr = document.getElementById('qr');
+      if (qr.getAttribute('data-id') !== c.id) {
+        qr.innerHTML = '';
+        new QRCode(qr, { text: c.id, width: 170, height: 170 });
+        qr.setAttribute('data-id', c.id);
+      }
+      showCard();
+    })
+    .catch(function () {
+      document.getElementById('cardId').textContent = 'Connexion impossible, nouvelle tentative...';
+    });
+}
+
+document.getElementById('cardId').textContent = '';
+if (localStorage.getItem(ME_KEY)) { render(); } else { showRegister(); }
+
+setInterval(function () {
+  if (!document.getElementById('cardView').classList.contains('hidden')) render();
+}, 3000);
+</script>
+</body>
+</html>

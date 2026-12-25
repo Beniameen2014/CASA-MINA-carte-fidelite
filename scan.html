@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scanner - Employé</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root { --c1: #667eea; --c2: #764ba2; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f8; min-height: 100vh; padding: 16px; color: #222; }
+.wrap { max-width: 480px; margin: 0 auto; }
+.card { background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 20px; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+h2 { font-size: 15px; margin: 0 0 10px; color: #444; }
+#reader { width: 100%; border-radius: 12px; overflow: hidden; background: #111; min-height: 80px; }
+button { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+.row button { width: auto; padding: 0 18px; }
+.result { border-radius: 12px; padding: 14px; font-size: 15px; margin-top: 12px; display: none; }
+.result.ok { background: #e6f7ec; color: #1e6b36; display: block; }
+.result.warn { background: #fff3cd; color: #7a5b00; display: block; }
+.result.bad { background: #fdecea; color: #a12a20; display: block; }
+.hist { list-style: none; padding: 0; margin: 0; }
+.hist li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 14px; }
+.hist li:last-child { border-bottom: 0; }
+.time { color: #888; }
+.muted { color: #777; font-size: 13px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <h1>Scanner une carte</h1>
+    <div id="reader"></div>
+    <div class="row" style="margin-top: 12px;">
+      <button id="camBtn">Démarrer la caméra</button>
+    </div>
+    <p class="muted">Pointez la caméra vers le QR code du client.</p>
+  </div>
+
+  <div class="card">
+    <h2>Ou saisir l'identifiant</h2>
+    <div class="row">
+      <input id="manual" type="text" placeholder="Ex : CL-4A2FK9X1" autocapitalize="characters">
+      <button id="manualBtn">Valider</button>
+    </div>
+    <div id="result" class="result"></div>
+  </div>
+
+  <div class="card">
+    <h2>Derniers scans</h2>
+    <ul class="hist" id="hist"></ul>
+    <p class="muted" id="empty">Aucun scan pour le moment.</p>
+  </div>
+
+</div>
+
+<script>
+var SB_URL = 'https://odmavsrawihaimgzjkat.supabase.co/rest/v1';
+var SB_KEY = 'sb_publishable_YrkHvvTsQ81GeFn5AVLgkw_rK5NWnDa';
+var MAX_VISITS = 10;
+
+function sb(method, path, body, prefer) {
+  var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+  if (prefer) h['Prefer'] = prefer;
+  return fetch(SB_URL + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.status === 204 ? null : r.json();
+    });
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function today() { return new Date().toLocaleDateString('en-CA'); }
+
+function showResult(type, html) {
+  var r = document.getElementById('result');
+  r.className = 'result ' + type;
+  r.innerHTML = html;
+}
+
+function addHistory(c, label, ok) {
+  return sb('POST', '/history', { client_id: c.id, name: c.name, label: label, ok: ok }, 'return=minimal');
+}
+
+function validate(rawId) {
+  var id = String(rawId || '').trim().toUpperCase();
+  if (!id) { showResult('bad', 'Veuillez saisir un identifiant.'); return; }
+
+  sb('GET', '/clients?id=eq.' + encodeURIComponent(id) + '&select=*')
+    .then(function (rows) {
+      var c = rows[0];
+      if (!c) { showResult('bad', 'Client introuvable : <b>' + esc(id) + '</b>'); return null; }
+
+      if (c.reward_pending || c.visits >= MAX_VISITS) {
+        showResult('warn', 'Carte complète. Récompense de 20 € à valider par l\'administrateur pour <b>' + esc(c.name) + '</b>.');
+        return null;
+      }
+
+      var t = today();
+      if (c.last_scan === t) {
+        showResult('warn', 'Déjà scanné aujourd\'hui pour <b>' + esc(c.name) + '</b>. Une seule visite par jour est comptée.');
+        return addHistory(c, 'refusé (doublon)', false).then(renderHistory);
+      }
+
+      var visits = c.visits + 1;
+      var pending = visits >= MAX_VISITS;
+      return sb('PATCH', '/clients?id=eq.' + encodeURIComponent(id), { visits: visits, last_scan: t, reward_pending: pending }, 'return=minimal')
+        .then(function () { return addHistory(c, 'visite ' + visits + ' validée', true); })
+        .then(function () {
+          if (pending) {
+            showResult('ok', 'Visite validée pour <b>' + esc(c.name) + '</b>. Carte complète : récompense de 20 € à offrir.');
+          } else {
+            showResult('ok', 'Visite validée pour <b>' + esc(c.name) + '</b>. Visites : ' + visits + ' / ' + MAX_VISITS + '.');
+          }
+          renderHistory();
+        });
+    })
+    .catch(function (e) {
+      showResult('bad', 'Erreur de connexion. Réessayez. <span style="font-size:12px">' + esc(e.message) + '</span>');
+    });
+}
+
+function renderHistory() {
+  sb('GET', '/history?select=*&order=at.desc&limit=10')
+    .then(function (h) {
+      var ul = document.getElementById('hist');
+      document.getElementById('empty').style.display = h.length ? 'none' : 'block';
+      ul.innerHTML = h.map(function (e) {
+        var time = new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        var color = e.ok ? '#1e6b36' : '#a12a20';
+        return '<li><span>' + esc(e.name) + ' <span style="color:' + color + '">' + esc(e.label) + '</span></span><span class="time">' + time + '</span></li>';
+      }).join('');
+    })
+    .catch(function () {});
+}
+
+document.getElementById('manualBtn').addEventListener('click', function () {
+  validate(document.getElementById('manual').value);
+  document.getElementById('manual').value = '';
+});
+document.getElementById('manual').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') document.getElementById('manualBtn').click();
+});
+
+var scanner = null;
+var scanning = false;
+document.getElementById('camBtn').addEventListener('click', function () {
+  var btn = this;
+  if (scanning) {
+    scanner.stop().then(function () {
+      scanning = false;
+      btn.textContent = 'Démarrer la caméra';
+    });
+    return;
+  }
+  if (typeof Html5Qrcode === 'undefined') {
+    showResult('bad', 'Bibliothèque de scan indisponible. Utilisez la saisie manuelle.');
+    return;
+  }
+  scanner = scanner || new Html5Qrcode('reader');
+  scanner.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: 240 },
+    function (text) { validate(text); },
+    function () {}
+  ).then(function () {
+    scanning = true;
+    btn.textContent = 'Arrêter la caméra';
+  }).catch(function () {
+    showResult('bad', 'Accès à la caméra refusé. Utilisez la saisie manuelle.');
+  });
+});
+
+renderHistory();
+setInterval(renderHistory, 5000);
+</script>
+</body>
+</html>
