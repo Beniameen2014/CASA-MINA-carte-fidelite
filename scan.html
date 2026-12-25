@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Scanner - Espace Employé</title>
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <!-- Scanner QR (caméra) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -14,44 +19,37 @@
             padding: 20px;
         }
         .container { max-width: 500px; margin: 0 auto; }
-        .header { text-align: center; margin-bottom: 32px; padding-top: 20px; }
+        .header { text-align: center; margin-bottom: 24px; padding-top: 12px; }
         h1 { font-size: 24px; margin-bottom: 8px; }
         .subtitle { color: #888; font-size: 14px; }
 
         .scanner-box {
-            background: #2a2a2a; border-radius: 20px; padding: 32px;
+            background: #2a2a2a; border-radius: 20px; padding: 24px;
             margin-bottom: 24px; text-align: center;
         }
-        .camera-preview {
-            width: 100%; height: 250px; background: #333; border-radius: 16px;
-            display: flex; align-items: center; justify-content: center;
-            margin-bottom: 20px; position: relative; overflow: hidden;
+        #qrReader {
+            width: 100%; border-radius: 16px; overflow: hidden;
+            background: #000; min-height: 250px;
         }
-        .camera-preview::after {
-            content: ''; position: absolute; top: 50%; left: 50%;
-            transform: translate(-50%, -50%);
-            width: 200px; height: 200px; border: 3px solid #667eea;
-            border-radius: 20px; animation: pulse 2s infinite;
+        #qrReader video { width: 100% !important; border-radius: 16px; }
+        .scan-toggle {
+            margin-top: 16px; padding: 12px 24px; background: #333;
+            color: white; border: 2px solid #444; border-radius: 12px;
+            font-size: 14px; cursor: pointer; width: 100%;
         }
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-        .camera-icon { font-size: 64px; }
+        .scan-toggle:hover { border-color: #667eea; }
 
-        .manual-input {
-            display: flex; gap: 12px; margin-top: 20px;
-        }
+        .manual-input { display: flex; gap: 12px; margin-top: 16px; }
         .manual-input input {
-            flex: 1; padding: 16px; background: #333; border: 2px solid #444;
-            border-radius: 12px; color: white; font-size: 16px;
+            flex: 1; padding: 14px; background: #333; border: 2px solid #444;
+            border-radius: 12px; color: white; font-size: 15px;
         }
         .manual-input input:focus { outline: none; border-color: #667eea; }
 
         .btn {
-            padding: 16px 24px; background: #667eea; color: white;
-            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
-            cursor: pointer; transition: all 0.3s;
+            padding: 14px 20px; background: #667eea; color: white;
+            border: none; border-radius: 12px; font-size: 15px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s; white-space: nowrap;
         }
         .btn:hover { background: #5568d3; }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -60,11 +58,12 @@
 
         .customer-info {
             display: none; background: #2a2a2a; border-radius: 20px;
-            padding: 24px; margin-top: 24px;
+            padding: 24px; margin-bottom: 24px;
         }
         .customer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
         .customer-name { font-size: 20px; font-weight: 600; }
         .visit-badge { background: #667eea; padding: 4px 12px; border-radius: 20px; font-size: 14px; }
+        .customer-phone { color: #888; font-size: 14px; }
 
         .progress-bar {
             height: 8px; background: #444; border-radius: 4px;
@@ -79,7 +78,7 @@
         .dot {
             width: 32px; height: 32px; border-radius: 50%; border: 2px solid #444;
             display: flex; align-items: center; justify-content: center;
-            font-size: 12px; font-weight: 600;
+            font-size: 12px; font-weight: 600; transition: all 0.4s;
         }
         .dot.filled { background: #667eea; border-color: #667eea; }
         .dot.reward { border-color: #ffd700; color: #ffd700; }
@@ -90,23 +89,24 @@
 
         .alert {
             display: none; padding: 16px; border-radius: 12px;
-            margin-top: 16px; text-align: center; font-weight: 600;
+            margin-top: 16px; text-align: center; font-weight: 600; font-size: 14px;
         }
         .alert.success { background: rgba(76, 175, 80, 0.2); color: #4caf50; border: 1px solid #4caf50; }
         .alert.warning { background: rgba(255, 193, 7, 0.2); color: #ffc107; border: 1px solid #ffc107; }
         .alert.error { background: rgba(244, 67, 54, 0.2); color: #f44336; border: 1px solid #f44336; }
 
-        .nav-links { display: flex; justify-content: center; gap: 20px; margin-top: 32px; }
+        .nav-links { display: flex; justify-content: center; gap: 20px; margin-top: 24px; }
         .nav-links a { color: #888; text-decoration: none; font-size: 14px; }
         .nav-links a:hover { color: white; }
 
-        .recent-scans { margin-top: 24px; }
+        .recent-scans { margin-top: 8px; }
         .recent-title { font-size: 14px; color: #888; margin-bottom: 12px; }
         .scan-item {
             background: #2a2a2a; padding: 12px 16px; border-radius: 12px;
             margin-bottom: 8px; display: flex; justify-content: space-between;
             font-size: 14px;
         }
+        .camera-note { font-size: 12px; color: #666; margin-top: 8px; }
     </style>
 </head>
 <body>
@@ -116,11 +116,11 @@
             <p class="subtitle">Scannez le QR code du client ou entrez son ID manuellement</p>
         </div>
 
+        <!-- Scanner caméra -->
         <div class="scanner-box">
-            <div class="camera-preview">
-                <div class="camera-icon">📷</div>
-            </div>
-            <p style="color: #888; font-size: 13px; margin-bottom: 8px;">Caméra en cours d'activation...</p>
+            <div id="qrReader"></div>
+            <button class="scan-toggle" id="cameraBtn" onclick="toggleCamera()">📷 Activer la caméra</button>
+            <div class="camera-note">La caméra nécessite HTTPS (ou localhost)</div>
 
             <div class="manual-input">
                 <input type="text" id="customerId" placeholder="ID Client (ex: CUST-XXXXX)" onkeypress="handleKeyPress(event)">
@@ -128,13 +128,13 @@
             </div>
         </div>
 
+        <!-- Informations client -->
         <div class="customer-info" id="customerInfo">
             <div class="customer-header">
                 <span class="customer-name" id="custName"></span>
                 <span class="visit-badge" id="visitBadge"></span>
             </div>
-
-            <div style="color: #888; font-size: 14px;" id="custPhone"></div>
+            <div class="customer-phone" id="custPhone"></div>
 
             <div class="progress-bar">
                 <div class="progress-fill" id="progressFill" style="width: 0%"></div>
@@ -152,8 +152,9 @@
             </div>
         </div>
 
+        <!-- Scans récents -->
         <div class="recent-scans" id="recentScans" style="display: none;">
-            <div class="recent-title">Scans récents</div>
+            <div class="recent-title">Scans récents (cet appareil)</div>
             <div id="scanList"></div>
         </div>
 
@@ -163,117 +164,203 @@
         </div>
     </div>
 
+    <script src="firebase-config.js"></script>
     <script>
-        const TOTAL_VISITS = 10;
         let currentCustomer = null;
+        let currentCustomerId = null;
+        let html5QrCode = null;
+        let cameraActive = false;
         let recentScans = JSON.parse(localStorage.getItem('recentScans') || '[]');
 
         window.onload = function() {
             displayRecentScans();
         };
 
+        // ============ CAMÉRA QR ============
+        function toggleCamera() {
+            const btn = document.getElementById('cameraBtn');
+            if (cameraActive) {
+                stopCamera();
+                btn.textContent = '📷 Activer la caméra';
+                cameraActive = false;
+            } else {
+                startCamera();
+            }
+        }
+
+        async function startCamera() {
+            const btn = document.getElementById('cameraBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ Démarrage...';
+
+            try {
+                html5QrCode = new Html5Qrcode('qrReader');
+                await html5QrCode.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 200, height: 200 } },
+                    onScanSuccess,
+                    () => {} // erreurs de scan ignorées
+                );
+                cameraActive = true;
+                btn.textContent = '⏹️ Arrêter la caméra';
+            } catch (err) {
+                console.error('Erreur caméra:', err);
+                btn.textContent = '📷 Caméra indisponible';
+                alert('Impossible d\'accéder à la caméra. Vérifiez les permissions et utilisez HTTPS.\n\nVous pouvez aussi entrer l\'ID manuellement.');
+            }
+            btn.disabled = false;
+        }
+
+        async function stopCamera() {
+            if (html5QrCode) {
+                try { await html5QrCode.stop(); html5QrCode.clear(); } catch(e) {}
+            }
+        }
+
+        function onScanSuccess(decodedText) {
+            // Arrêter la caméra après un scan réussi
+            stopCamera();
+            cameraActive = false;
+            document.getElementById('cameraBtn').textContent = '📷 Activer la caméra';
+
+            document.getElementById('customerId').value = decodedText.trim();
+            lookupCustomer();
+        }
+
+        // ============ RECHERCHE CLIENT ============
         function handleKeyPress(e) {
             if (e.key === 'Enter') lookupCustomer();
         }
 
-        function lookupCustomer() {
+        async function lookupCustomer() {
             const id = document.getElementById('customerId').value.trim().toUpperCase();
             if (!id) return;
 
-            // Récupérer le client depuis localStorage
-            const customerData = localStorage.getItem('loyaltyCustomer');
-            if (!customerData) {
-                showAlert('error', 'Aucun client trouvé avec cet ID');
-                return;
+            hideAlerts();
+            try {
+                const doc = await db.collection('customers').doc(id).get();
+                if (!doc.exists) {
+                    showAlert('error', 'Client non trouvé: ' + id);
+                    return;
+                }
+                currentCustomerId = doc.id;
+                currentCustomer = doc.data();
+                displayCustomer();
+            } catch (error) {
+                console.error('Erreur:', error);
+                showAlert('error', 'Erreur de connexion à la base de données');
             }
-
-            const customer = JSON.parse(customerData);
-            if (customer.id !== id) {
-                showAlert('error', 'ID incorrect ou client non trouvé');
-                return;
-            }
-
-            currentCustomer = customer;
-            displayCustomer();
         }
 
         function displayCustomer() {
             document.getElementById('customerInfo').style.display = 'block';
             document.getElementById('custName').textContent = currentCustomer.name;
             document.getElementById('custPhone').textContent = currentCustomer.phone;
-            document.getElementById('visitBadge').textContent = 
-                `${currentCustomer.visits}/${TOTAL_VISITS} visites`;
+            document.getElementById('visitBadge').textContent =
+                `${currentCustomer.visits}/${LOYALTY_CONFIG.totalVisits} visites`;
 
-            // Mettre à jour la barre de progression
-            const percentage = (currentCustomer.visits / TOTAL_VISITS) * 100;
+            const total = LOYALTY_CONFIG.totalVisits;
+            const visits = currentCustomer.visits || 0;
+            const percentage = (visits / total) * 100;
             document.getElementById('progressFill').style.width = percentage + '%';
 
-            // Afficher les points
             const dotsContainer = document.getElementById('visitDots');
             dotsContainer.innerHTML = '';
-            for (let i = 1; i <= TOTAL_VISITS; i++) {
+            for (let i = 1; i <= total; i++) {
                 const dot = document.createElement('div');
                 dot.className = 'dot';
-                if (i === TOTAL_VISITS) dot.classList.add('reward');
-                if (i <= currentCustomer.visits) dot.classList.add('filled');
-                dot.textContent = i === TOTAL_VISITS ? '€' : i;
+                if (i === total) dot.classList.add('reward');
+                if (i <= visits) dot.classList.add('filled');
+                dot.textContent = i === total ? LOYALTY_CONFIG.currency : i;
                 dotsContainer.appendChild(dot);
             }
 
-            // Vérifier si récompense déjà atteinte
-            if (currentCustomer.visits >= TOTAL_VISITS) {
-                showAlert('warning', 'Ce client a déjà atteint la récompense! Réinitialisez sa carte.');
+            if (visits >= total) {
+                showAlert('warning', '⚠️ Ce client a atteint la récompense! Validez la remise de 20€ puis réinitialisez.');
                 document.getElementById('validateBtn').disabled = true;
             } else {
-                hideAlerts();
                 document.getElementById('validateBtn').disabled = false;
             }
+
+            document.getElementById('customerInfo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
-        function validateVisit() {
-            if (!currentCustomer || currentCustomer.visits >= TOTAL_VISITS) return;
+        // ============ VALIDATION VISITE ============
+        async function validateVisit() {
+            if (!currentCustomerId) return;
+            const btn = document.getElementById('validateBtn');
+            btn.disabled = true;
 
-            // Vérifier si déjà scanné aujourd'hui (anti-fraude simple)
-            const today = new Date().toDateString();
-            const lastVisit = currentCustomer.history.length > 0 
-                ? new Date(currentCustomer.history[currentCustomer.history.length - 1].date).toDateString()
-                : null;
+            try {
+                const customerRef = db.collection('customers').doc(currentCustomerId);
 
-            if (lastVisit === today) {
-                showAlert('error', 'Ce client a déjà été scanné aujourd'hui!');
-                return;
+                // Transaction pour éviter les doubles scans simultanés
+                await db.runTransaction(async (transaction) => {
+                    const doc = await transaction.get(customerRef);
+                    if (!doc.exists) throw new Error('Client introuvable');
+
+                    const data = doc.data();
+                    const visits = data.visits || 0;
+                    const total = LOYALTY_CONFIG.totalVisits;
+
+                    if (visits >= total) throw new Error('Récompense déjà atteinte');
+
+                    // Anti-fraude : vérifier le dernier scan du jour
+                    const history = data.history || [];
+                    const today = new Date().toDateString();
+                    const lastVisit = history.length > 0 ? history[history.length - 1] : null;
+                    if (lastVisit) {
+                        const lastDate = lastVisit.date && lastVisit.date.toDate ? lastVisit.date.toDate() : new Date(lastVisit.date);
+                        if (lastDate.toDateString() === today) {
+                            throw new Error('ALREADY_SCANNED_TODAY');
+                        }
+                    }
+
+                    transaction.update(customerRef, {
+                        visits: visits + 1,
+                        history: firebase.firestore.FieldValue.arrayUnion({
+                            date: firebase.firestore.FieldValue.serverTimestamp()
+                        })
+                    });
+                });
+
+                // Recharger le client
+                const updated = await customerRef.get();
+                currentCustomer = updated.data();
+                displayCustomer();
+
+                // Scans récents
+                recentScans.unshift({
+                    name: currentCustomer.name,
+                    time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+                    visitNum: currentCustomer.visits
+                });
+                recentScans = recentScans.slice(0, 5);
+                localStorage.setItem('recentScans', JSON.stringify(recentScans));
+                displayRecentScans();
+
+                const total = LOYALTY_CONFIG.totalVisits;
+                if (currentCustomer.visits >= total) {
+                    showAlert('success', `🎉 ${currentCustomer.visits}/${total}! Le client gagne ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency}!`);
+                } else {
+                    showAlert('success', `✓ Visite validée! Plus que ${total - currentCustomer.visits} avant la récompense.`);
+                }
+            } catch (error) {
+                console.error('Erreur:', error);
+                if (error.message === 'ALREADY_SCANNED_TODAY') {
+                    showAlert('error', '⚠️ Ce client a déjà été scanné aujourd\'hui!');
+                } else if (error.message === 'Récompense déjà atteinte') {
+                    showAlert('warning', 'Récompense déjà atteinte. Réinitialisez la carte côté admin.');
+                } else {
+                    showAlert('error', 'Erreur lors de la validation');
+                }
             }
-
-            currentCustomer.visits++;
-            currentCustomer.history.push({
-                date: new Date().toISOString(),
-                employee: 'Employé 1' // À personnaliser
-            });
-
-            localStorage.setItem('loyaltyCustomer', JSON.stringify(currentCustomer));
-
-            // Ajouter aux scans récents
-            recentScans.unshift({
-                name: currentCustomer.name,
-                time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
-                visitNum: currentCustomer.visits
-            });
-            recentScans = recentScans.slice(0, 5);
-            localStorage.setItem('recentScans', JSON.stringify(recentScans));
-            displayRecentScans();
-
-            if (currentCustomer.visits >= TOTAL_VISITS) {
-                showAlert('success', '🎉 Félicitations! Le client a gagné 20€ de crédit!');
-                document.getElementById('validateBtn').disabled = true;
-            } else {
-                showAlert('success', `Visite validée! Il reste ${TOTAL_VISITS - currentCustomer.visits} visites avant la récompense.`);
-            }
-
-            displayCustomer();
+            btn.disabled = false;
         }
 
         function resetScanner() {
             currentCustomer = null;
+            currentCustomerId = null;
             document.getElementById('customerInfo').style.display = 'none';
             document.getElementById('customerId').value = '';
             hideAlerts();

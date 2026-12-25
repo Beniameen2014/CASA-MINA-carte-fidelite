@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tableau de Bord - Administration</title>
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -38,67 +41,82 @@
             background: white; border-radius: 16px; padding: 24px;
             margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
-        .section-title {
-            font-size: 18px; font-weight: 600; margin-bottom: 16px;
-            display: flex; align-items: center; gap: 8px;
-        }
+        .section-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
 
-        .customer-list { width: 100%; }
+        .search-box {
+            width: 100%; padding: 14px; border: 2px solid #e0e0e0;
+            border-radius: 12px; font-size: 15px; margin-bottom: 16px;
+        }
+        .search-box:focus { outline: none; border-color: #667eea; }
+
         .customer-item {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 16px; border-bottom: 1px solid #eee;
+            padding: 16px; border-bottom: 1px solid #eee; gap: 12px;
         }
         .customer-item:last-child { border-bottom: none; }
         .customer-info h3 { font-size: 16px; margin-bottom: 4px; }
         .customer-info p { font-size: 13px; color: #666; }
+        .customer-id { font-size: 11px; color: #999; font-family: monospace; }
 
-        .progress-mini {
-            display: flex; align-items: center; gap: 12px;
-        }
+        .progress-mini { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
         .progress-bar-mini {
-            width: 100px; height: 6px; background: #eee;
+            width: 80px; height: 6px; background: #eee;
             border-radius: 3px; overflow: hidden;
         }
-        .progress-fill-mini {
-            height: 100%; background: #667eea;
-            border-radius: 3px;
-        }
-        .visit-count { font-size: 14px; font-weight: 600; color: #667eea; }
+        .progress-fill-mini { height: 100%; background: #667eea; border-radius: 3px; }
+        .visit-count { font-size: 13px; font-weight: 600; color: #667eea; white-space: nowrap; }
 
         .btn {
-            padding: 8px 16px; border: none; border-radius: 8px;
-            font-size: 13px; font-weight: 600; cursor: pointer;
-            transition: all 0.3s;
+            padding: 8px 14px; border: none; border-radius: 8px;
+            font-size: 12px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; white-space: nowrap;
         }
+        .btn:hover { opacity: 0.8; }
         .btn-primary { background: #667eea; color: white; }
         .btn-danger { background: #f44336; color: white; }
         .btn-success { background: #4caf50; color: white; }
-        .btn:hover { opacity: 0.8; }
 
         .reward-alert {
             background: linear-gradient(135deg, #ffd700, #ffed4e);
             color: #333; padding: 20px; border-radius: 16px;
-            margin-bottom: 20px; display: none;
+            margin-bottom: 20px;
         }
         .reward-alert h3 { margin-bottom: 8px; }
-
-        .empty-state {
-            text-align: center; padding: 40px; color: #999;
+        .reward-list { margin-top: 12px; }
+        .reward-item {
+            background: rgba(255,255,255,0.5); padding: 10px 14px;
+            border-radius: 10px; margin-bottom: 6px;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 14px;
         }
+
+        .empty-state { text-align: center; padding: 40px; color: #999; }
         .empty-state-icon { font-size: 48px; margin-bottom: 16px; }
 
-        .nav-links { display: flex; justify-content: center; gap: 20px; margin-top: 32px; }
+        .nav-links { display: flex; justify-content: center; gap: 20px; margin-top: 24px; }
         .nav-links a { color: #667eea; text-decoration: none; font-size: 14px; }
 
         .export-btn {
             width: 100%; padding: 16px; background: #4caf50; color: white;
             border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
-            cursor: pointer; margin-top: 16px;
+            cursor: pointer;
         }
+        .export-btn:hover { background: #45a049; }
+
+        .live-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(76, 175, 80, 0.15); color: #4caf50;
+            padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+        }
+        .live-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #4caf50;
+            animation: blink 1.5s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
         @media (max-width: 600px) {
             .stats-grid { grid-template-columns: repeat(2, 1fr); }
-            .customer-item { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .customer-item { flex-wrap: wrap; }
         }
     </style>
 </head>
@@ -107,13 +125,19 @@
         <div class="header">
             <h1>📊 Tableau de Bord</h1>
             <div class="date" id="currentDate"></div>
+            <div style="margin-top: 12px;">
+                <span class="live-badge"><span class="live-dot"></span> Temps réel</span>
+            </div>
         </div>
 
-        <div class="reward-alert" id="rewardAlert">
+        <!-- Récompenses en attente -->
+        <div class="reward-alert" id="rewardAlert" style="display:none;">
             <h3>🎉 Récompenses en attente</h3>
             <p id="rewardText"></p>
+            <div class="reward-list" id="rewardList"></div>
         </div>
 
+        <!-- Statistiques -->
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-value" id="totalCustomers">0</div>
@@ -133,11 +157,11 @@
             </div>
         </div>
 
+        <!-- Liste des clients -->
         <div class="section">
-            <div class="section-title">
-                👥 Clients actifs
-            </div>
-            <div id="customerList" class="customer-list">
+            <div class="section-title">👥 Clients</div>
+            <input type="text" class="search-box" id="searchBox" placeholder="🔍 Rechercher par nom ou téléphone..." oninput="filterCustomers()">
+            <div id="customerList">
                 <div class="empty-state">
                     <div class="empty-state-icon">📋</div>
                     <p>Aucun client inscrit pour le moment</p>
@@ -145,6 +169,7 @@
             </div>
         </div>
 
+        <!-- Actions -->
         <div class="section">
             <div class="section-title">⚙️ Actions</div>
             <button class="export-btn" onclick="exportData()">📥 Exporter les données (CSV)</button>
@@ -156,106 +181,153 @@
         </div>
     </div>
 
+    <script src="firebase-config.js"></script>
     <script>
+        let allCustomers = [];
+
         window.onload = function() {
-            document.getElementById('currentDate').textContent = 
-                new Date().toLocaleDateString('fr-FR', { 
-                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+            document.getElementById('currentDate').textContent =
+                new Date().toLocaleDateString('fr-FR', {
+                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
                 });
-            loadStats();
+
+            // Écouter tous les clients en temps réel
+            db.collection('customers').orderBy('registrationDate', 'desc')
+                .onSnapshot((snapshot) => {
+                    allCustomers = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }));
+                    render();
+                }, (error) => {
+                    console.error('Erreur:', error);
+                });
         };
 
-        function getCustomers() {
-            // Dans la version complète, ceci viendrait d'une base de données
-            // Pour la démo, on récupère le client local s'il existe
-            const customer = localStorage.getItem('loyaltyCustomer');
-            if (customer) {
-                return [JSON.parse(customer)];
-            }
-            return [];
+        function getDate(d) {
+            if (!d) return null;
+            return d.toDate ? d.toDate() : new Date(d);
         }
 
-        function loadStats() {
-            const customers = getCustomers();
+        function render() {
+            // Statistiques
+            document.getElementById('totalCustomers').textContent = allCustomers.length;
 
-            document.getElementById('totalCustomers').textContent = customers.length;
-
-            const totalVisits = customers.reduce((sum, c) => sum + c.visits, 0);
+            const totalVisits = allCustomers.reduce((sum, c) => sum + (c.visits || 0), 0);
             document.getElementById('totalVisits').textContent = totalVisits;
 
             const today = new Date().toDateString();
-            const visitsToday = customers.reduce((sum, c) => {
-                return sum + c.history.filter(h => new Date(h.date).toDateString() === today).length;
+            const visitsToday = allCustomers.reduce((sum, c) => {
+                const history = c.history || [];
+                return sum + history.filter(h => {
+                    const d = getDate(h.date);
+                    return d && d.toDateString() === today;
+                }).length;
             }, 0);
             document.getElementById('visitsToday').textContent = visitsToday;
 
-            const rewardsPending = customers.filter(c => c.visits >= 10).length;
-            document.getElementById('rewardsPending').textContent = rewardsPending;
+            // Récompenses en attente
+            const rewarded = allCustomers.filter(c => (c.visits || 0) >= LOYALTY_CONFIG.totalVisits);
+            document.getElementById('rewardsPending').textContent = rewarded.length;
 
-            if (rewardsPending > 0) {
+            if (rewarded.length > 0) {
                 document.getElementById('rewardAlert').style.display = 'block';
-                document.getElementById('rewardText').textContent = 
-                    `${rewardsPending} client(s) ont atteint 10 visites et méritent leur récompense de 20€!`;
+                document.getElementById('rewardText').textContent =
+                    `${rewarded.length} client(s) ont mérité ${LOYALTY_CONFIG.rewardAmount}${LOYALTY_CONFIG.currency} de crédit!`;
+                document.getElementById('rewardList').innerHTML = rewarded.map(c => `
+                    <div class="reward-item">
+                        <span><strong>${c.name}</strong> — ${c.phone}</span>
+                        <button class="btn btn-success" onclick="resetCard('${c.id}')">Récompense donnée ✓</button>
+                    </div>
+                `).join('');
+            } else {
+                document.getElementById('rewardAlert').style.display = 'none';
             }
 
-            displayCustomers(customers);
+            filterCustomers();
+        }
+
+        function filterCustomers() {
+            const query = document.getElementById('searchBox').value.toLowerCase();
+            const filtered = allCustomers.filter(c =>
+                (c.name || '').toLowerCase().includes(query) ||
+                (c.phone || '').includes(query)
+            );
+            displayCustomers(filtered);
         }
 
         function displayCustomers(customers) {
             const container = document.getElementById('customerList');
-            if (customers.length === 0) return;
+            if (customers.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📋</div>
+                        <p>${allCustomers.length === 0 ? 'Aucun client inscrit pour le moment' : 'Aucun résultat'}</p>
+                    </div>`;
+                return;
+            }
 
-            container.innerHTML = customers.map(c => `
+            const total = LOYALTY_CONFIG.totalVisits;
+            container.innerHTML = customers.map(c => {
+                const visits = c.visits || 0;
+                const regDate = getDate(c.registrationDate);
+                return `
                 <div class="customer-item">
                     <div class="customer-info">
-                        <h3>${c.name}</h3>
-                        <p>${c.phone} • Inscrit le ${new Date(c.registrationDate).toLocaleDateString('fr-FR')}</p>
+                        <h3>${c.name} ${visits >= total ? '🎉' : ''}</h3>
+                        <p>${c.phone}${regDate ? ' • Inscrit le ' + regDate.toLocaleDateString('fr-FR') : ''}</p>
+                        <div class="customer-id">${c.id}</div>
                     </div>
                     <div class="progress-mini">
                         <div class="progress-bar-mini">
-                            <div class="progress-fill-mini" style="width: ${(c.visits/10)*100}%"></div>
+                            <div class="progress-fill-mini" style="width: ${Math.min((visits/total)*100, 100)}%"></div>
                         </div>
-                        <span class="visit-count">${c.visits}/10</span>
+                        <span class="visit-count">${visits}/${total}</span>
                     </div>
-                    <div style="display: flex; gap: 8px;">
-                        ${c.visits >= 10 ? '<button class="btn btn-success" onclick="resetCard(\'' + c.id + '\')">Récompense donnée</button>' : ''}
-                        <button class="btn btn-danger" onclick="deleteCustomer(\'' + c.id + '\')">Supprimer</button>
+                    <div style="display:flex; gap:6px;">
+                        ${visits >= total ? `<button class="btn btn-success" onclick="resetCard('${c.id}')">Reset</button>` : ''}
+                        <button class="btn btn-danger" onclick="deleteCustomer('${c.id}', '${c.name.replace(/'/g, "\\'")}')">Suppr.</button>
                     </div>
-                </div>
-            `).join('');
+                </div>`;
+            }).join('');
         }
 
-        function resetCard(id) {
-            const customer = JSON.parse(localStorage.getItem('loyaltyCustomer'));
-            if (customer && customer.id === id) {
-                customer.visits = 0;
-                customer.history = [];
-                localStorage.setItem('loyaltyCustomer', JSON.stringify(customer));
-                loadStats();
-                alert('Carte réinitialisée!');
+        async function resetCard(id) {
+            if (!confirm('Confirmer que le client a reçu sa récompense de 20€? La carte sera réinitialisée.')) return;
+            try {
+                await db.collection('customers').doc(id).update({
+                    visits: 0,
+                    history: []
+                });
+            } catch (error) {
+                console.error('Erreur:', error);
+                alert('Erreur lors de la réinitialisation');
             }
         }
 
-        function deleteCustomer(id) {
-            if (confirm('Êtes-vous sûr de vouloir supprimer ce client?')) {
-                localStorage.removeItem('loyaltyCustomer');
-                loadStats();
+        async function deleteCustomer(id, name) {
+            if (!confirm(`Supprimer définitivement le client "${name}"?`)) return;
+            try {
+                await db.collection('customers').doc(id).delete();
+            } catch (error) {
+                console.error('Erreur:', error);
+                alert('Erreur lors de la suppression');
             }
         }
 
         function exportData() {
-            const customers = getCustomers();
-            if (customers.length === 0) {
+            if (allCustomers.length === 0) {
                 alert('Aucune donnée à exporter');
                 return;
             }
 
-            let csv = 'Nom,Téléphone,Visites,Date inscription\n';
-            customers.forEach(c => {
-                csv += `${c.name},${c.phone},${c.visits},${c.registrationDate}\n`;
+            let csv = 'ID;Nom;Téléphone;Visites;Date inscription\n';
+            allCustomers.forEach(c => {
+                const regDate = getDate(c.registrationDate);
+                csv += `${c.id};${c.name};${c.phone};${c.visits || 0};${regDate ? regDate.toLocaleDateString('fr-FR') : ''}\n`;
             });
 
-            const blob = new Blob([csv], { type: 'text/csv' });
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
