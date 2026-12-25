@@ -1,96 +1,126 @@
-Système de Carte de Fidélité - Restaurant
+Carte de Fidélité PRO - Version Supabase
 
-Installation
-
-
-Téléchargez les 3 fichiers HTML
-
-Hébergez-les sur n'importe quel serveur web (Netlify, Vercel, GitHub Pages, ou votre propre serveur)
-
-Partagez le lien index.html avec vos clients
+Système complet de fidélité: PWA client + scanner employé + tableau de bord + SMS automatiques.
 
 
-Fichiers
+Pourquoi Supabase?
 
 
-index.html : Espace client (inscription + carte de fidélité)
+PostgreSQL réel (données 100% à vous, exportables à tout moment)
 
-scan.html : Scanner pour les employés
+Temps réel intégré (WebSocket)
 
-admin.html : Tableau de bord administrateur
+Edge Functions en TypeScript (SMS Twilio)
 
-
-Fonctionnalités
-
-Côté Client
+Plans gratuits généreux
 
 
-Inscription avec nom et téléphone
+Installation (15 minutes)
 
-Carte digitale avec QR code unique
-
-Suivi des visites en temps réel
-
-Notification de récompense
+Étape 1: Préparer la base de données
 
 
-Côté Employé
+Dashboard Supabase → SQL Editor → New query
+
+Collez tout le contenu de schema.sql → Run
+
+Vérifiez: Table Editor → vous devez voir customers, visits, sms_log ✅
 
 
-Scan du QR client (ou saisie manuelle de l'ID)
-
-Validation des visites
-
-Anti-fraude : 1 scan par jour maximum
-
-Historique des scans récents
+Étape 2: Récupérer les clés
 
 
-Côté Admin
+Settings → API
+
+Copiez:
+Project URL → dans supabase-config.js (SUPABASE_URL)
+anon public key → dans supabase-config.js (SUPABASE_ANON_KEY)
 
 
-Statistiques en temps réel
-
-Liste des clients
-
-Alertes de récompenses en attente
-
-Export CSV des données
-
-Réinitialisation des cartes
+Étape 3: Créer les comptes employés
 
 
-Récompense
+Authentication → Users → Add user → Create new user
+
+Créez un compte par employé (email + mot de passe fort)
+
+Activez "Auto Confirm User" ou confirmez l'email
 
 
-10 visites = 20€ de crédit d'achat
+Étape 4: Déployer le site
 
-
-Personnalisation
-
-Pour modifier les couleurs, changez les codes couleur dans les fichiers CSS :
+Netlify Drop (recommandé):
 
 
 
-Couleur principale : #667eea
+https://app.netlify.com/drop
 
-Couleur secondaire : #764ba2
+Glissez les fichiers (sans le dossier supabase/)
 
-
-Base de données (Version production)
-
-Cette version utilise localStorage pour la démo. Pour la production, il faut :
+HTTPS inclus → caméra QR OK ✅
 
 
+Étape 5: SMS Twilio (optionnel)
 
-Remplacer localStorage par Firebase ou Supabase
 
-Ajouter un vrai scanner QR (bibliothèque : html5-qrcode)
+Compte Twilio + numéro français (~1€/mois)
 
-Ajouter l'envoi de SMS automatiques
+Installez la CLI: npm install -g supabase
+
+supabase login puis supabase link --project-ref VOTRE_REF (la ref = les lettres avant .supabase.co dans votre URL)
+
+supabase functions deploy on-visit
+
+supabase secrets set TWILIO_SID=ACxxxxx TWILIO_TOKEN=xxxxx TWILIO_PHONE="+33xxxxxxxxx" RESTAURANT_NAME="Votre Restaurant"
+
+Database → Webhooks → Create new:
+Table: visits | Events: INSERT
+Type: Supabase Edge Functions → Function: on-visit
+Enable → Create
+
+
+Structure
+
+├── index.html              → Espace client (PWA + temps réel)
+├── scan.html               → Scanner employé (connexion requise)
+├── admin.html              → Tableau de bord (connexion requise)
+├── supabase-config.js      → VOS clés Supabase
+├── schema.sql              → Base de données + fonctions + sécurité
+├── manifest.json + sw.js   → PWA (écran d'accueil + offline)
+├── icons/                  → Icônes de l'app
+└── supabase/functions/on-visit/ → SMS automatiques (Edge Function)
+
+Fonctionnalités clés
+
+
+Temps réel: la carte du client se met à jour instantanément après le scan
+
+Anti-fraude serveur: la fonction increment_visit (PostgreSQL) vérifie 1 scan/jour et bloque les doubles scans simultanés (verrou de ligne)
+
+Atomicité: visite + compteur incrémentés dans la même transaction
+
+Sécurité RLS: seuls les employés connectés modifient les données
+
+SMS: envoyés uniquement aux visites 8, 9 et 10 (coût maîtrisé)
+
+
+Coûts mensuels
+
+Élément	Coût
+Supabase (plan gratuit)	0€ (jusqu'à ~5000 clients actifs)
+Netlify	0€
+Twilio numéro + SMS	~6€/mois
+Total	~6€/mois
+
+Modifier les paramètres
+
+
+supabase-config.js → LOYALTY_CONFIG (visites, montant)
+
+schema.sql → v_total dans la fonction increment_visit (doit correspondre)
 
 
 Support
 
-Pour toute question, contactez le développeur.
+Pour toute question sur le déploiement, contactez le développeur.
 
