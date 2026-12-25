@@ -1,187 +1,302 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Scanner - Employé</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<style>
-:root { --c1: #667eea; --c2: #764ba2; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f8; min-height: 100vh; padding: 16px; color: #222; }
-.wrap { max-width: 480px; margin: 0 auto; }
-.card { background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 20px; margin-bottom: 16px; }
-h1 { font-size: 20px; margin: 0 0 12px; }
-h2 { font-size: 15px; margin: 0 0 10px; color: #444; }
-#reader { width: 100%; border-radius: 12px; overflow: hidden; background: #111; min-height: 80px; }
-button { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
-button:disabled { opacity: .6; cursor: default; }
-input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; }
-.row { display: flex; gap: 8px; }
-.row input { flex: 1; }
-.row button { width: auto; padding: 0 18px; }
-.result { border-radius: 12px; padding: 14px; font-size: 15px; margin-top: 12px; display: none; }
-.result.ok { background: #e6f7ec; color: #1e6b36; display: block; }
-.result.warn { background: #fff3cd; color: #7a5b00; display: block; }
-.result.bad { background: #fdecea; color: #a12a20; display: block; }
-.hist { list-style: none; padding: 0; margin: 0; }
-.hist li { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 14px; }
-.hist li:last-child { border-bottom: 0; }
-.time { color: #888; }
-.muted { color: #777; font-size: 13px; margin: 8px 0 0; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scanner - Espace Employé</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a1a;
+            min-height: 100vh;
+            color: white;
+            padding: 20px;
+        }
+        .container { max-width: 500px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 32px; padding-top: 20px; }
+        h1 { font-size: 24px; margin-bottom: 8px; }
+        .subtitle { color: #888; font-size: 14px; }
+
+        .scanner-box {
+            background: #2a2a2a; border-radius: 20px; padding: 32px;
+            margin-bottom: 24px; text-align: center;
+        }
+        .camera-preview {
+            width: 100%; height: 250px; background: #333; border-radius: 16px;
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 20px; position: relative; overflow: hidden;
+        }
+        .camera-preview::after {
+            content: ''; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 200px; height: 200px; border: 3px solid #667eea;
+            border-radius: 20px; animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .camera-icon { font-size: 64px; }
+
+        .manual-input {
+            display: flex; gap: 12px; margin-top: 20px;
+        }
+        .manual-input input {
+            flex: 1; padding: 16px; background: #333; border: 2px solid #444;
+            border-radius: 12px; color: white; font-size: 16px;
+        }
+        .manual-input input:focus { outline: none; border-color: #667eea; }
+
+        .btn {
+            padding: 16px 24px; background: #667eea; color: white;
+            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .btn:hover { background: #5568d3; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-success { background: #4caf50; }
+        .btn-success:hover { background: #45a049; }
+
+        .customer-info {
+            display: none; background: #2a2a2a; border-radius: 20px;
+            padding: 24px; margin-top: 24px;
+        }
+        .customer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .customer-name { font-size: 20px; font-weight: 600; }
+        .visit-badge { background: #667eea; padding: 4px 12px; border-radius: 20px; font-size: 14px; }
+
+        .progress-bar {
+            height: 8px; background: #444; border-radius: 4px;
+            margin: 16px 0; overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%; background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px; transition: width 0.5s ease;
+        }
+
+        .visit-dots { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+        .dot {
+            width: 32px; height: 32px; border-radius: 50%; border: 2px solid #444;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: 600;
+        }
+        .dot.filled { background: #667eea; border-color: #667eea; }
+        .dot.reward { border-color: #ffd700; color: #ffd700; }
+        .dot.reward.filled { background: #ffd700; color: #333; }
+
+        .action-buttons { display: flex; gap: 12px; margin-top: 20px; }
+        .action-buttons .btn { flex: 1; }
+
+        .alert {
+            display: none; padding: 16px; border-radius: 12px;
+            margin-top: 16px; text-align: center; font-weight: 600;
+        }
+        .alert.success { background: rgba(76, 175, 80, 0.2); color: #4caf50; border: 1px solid #4caf50; }
+        .alert.warning { background: rgba(255, 193, 7, 0.2); color: #ffc107; border: 1px solid #ffc107; }
+        .alert.error { background: rgba(244, 67, 54, 0.2); color: #f44336; border: 1px solid #f44336; }
+
+        .nav-links { display: flex; justify-content: center; gap: 20px; margin-top: 32px; }
+        .nav-links a { color: #888; text-decoration: none; font-size: 14px; }
+        .nav-links a:hover { color: white; }
+
+        .recent-scans { margin-top: 24px; }
+        .recent-title { font-size: 14px; color: #888; margin-bottom: 12px; }
+        .scan-item {
+            background: #2a2a2a; padding: 12px 16px; border-radius: 12px;
+            margin-bottom: 8px; display: flex; justify-content: space-between;
+            font-size: 14px;
+        }
+    </style>
 </head>
 <body>
-<div class="wrap">
+    <div class="container">
+        <div class="header">
+            <h1>📷 Scanner une visite</h1>
+            <p class="subtitle">Scannez le QR code du client ou entrez son ID manuellement</p>
+        </div>
 
-  <div class="card">
-    <h1>Scanner une carte</h1>
-    <div id="reader"></div>
-    <div class="row" style="margin-top: 12px;">
-      <button id="camBtn">Démarrer la caméra</button>
+        <div class="scanner-box">
+            <div class="camera-preview">
+                <div class="camera-icon">📷</div>
+            </div>
+            <p style="color: #888; font-size: 13px; margin-bottom: 8px;">Caméra en cours d'activation...</p>
+
+            <div class="manual-input">
+                <input type="text" id="customerId" placeholder="ID Client (ex: CUST-XXXXX)" onkeypress="handleKeyPress(event)">
+                <button class="btn" onclick="lookupCustomer()">Rechercher</button>
+            </div>
+        </div>
+
+        <div class="customer-info" id="customerInfo">
+            <div class="customer-header">
+                <span class="customer-name" id="custName"></span>
+                <span class="visit-badge" id="visitBadge"></span>
+            </div>
+
+            <div style="color: #888; font-size: 14px;" id="custPhone"></div>
+
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
+
+            <div class="visit-dots" id="visitDots"></div>
+
+            <div class="alert success" id="alertSuccess"></div>
+            <div class="alert warning" id="alertWarning"></div>
+            <div class="alert error" id="alertError"></div>
+
+            <div class="action-buttons">
+                <button class="btn btn-success" id="validateBtn" onclick="validateVisit()">✓ Valider la visite</button>
+                <button class="btn" onclick="resetScanner()">Nouveau scan</button>
+            </div>
+        </div>
+
+        <div class="recent-scans" id="recentScans" style="display: none;">
+            <div class="recent-title">Scans récents</div>
+            <div id="scanList"></div>
+        </div>
+
+        <div class="nav-links">
+            <a href="index.html">← Espace client</a>
+            <a href="admin.html">Tableau de bord →</a>
+        </div>
     </div>
-    <p class="muted">Pointez la caméra vers le QR code du client.</p>
-  </div>
 
-  <div class="card">
-    <h2>Ou saisir l'identifiant</h2>
-    <div class="row">
-      <input id="manual" type="text" placeholder="Ex : CL-4A2FK9X1" autocapitalize="characters">
-      <button id="manualBtn">Valider</button>
-    </div>
-    <div id="result" class="result"></div>
-  </div>
+    <script>
+        const TOTAL_VISITS = 10;
+        let currentCustomer = null;
+        let recentScans = JSON.parse(localStorage.getItem('recentScans') || '[]');
 
-  <div class="card">
-    <h2>Derniers scans</h2>
-    <ul class="hist" id="hist"></ul>
-    <p class="muted" id="empty">Aucun scan pour le moment.</p>
-  </div>
+        window.onload = function() {
+            displayRecentScans();
+        };
 
-</div>
+        function handleKeyPress(e) {
+            if (e.key === 'Enter') lookupCustomer();
+        }
 
-<script>
-var SB_URL = 'https://odmavsrawihaimgzjkat.supabase.co/rest/v1';
-var SB_KEY = 'sb_publishable_YrkHvvTsQ81GeFn5AVLgkw_rK5NWnDa';
-var MAX_VISITS = 10;
+        function lookupCustomer() {
+            const id = document.getElementById('customerId').value.trim().toUpperCase();
+            if (!id) return;
 
-function sb(method, path, body, prefer) {
-  var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
-  if (prefer) h['Prefer'] = prefer;
-  return fetch(SB_URL + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
-    .then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
-      return r.status === 204 ? null : r.json();
-    });
-}
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-  });
-}
-function today() { return new Date().toLocaleDateString('en-CA'); }
+            // Récupérer le client depuis localStorage
+            const customerData = localStorage.getItem('loyaltyCustomer');
+            if (!customerData) {
+                showAlert('error', 'Aucun client trouvé avec cet ID');
+                return;
+            }
 
-function showResult(type, html) {
-  var r = document.getElementById('result');
-  r.className = 'result ' + type;
-  r.innerHTML = html;
-}
+            const customer = JSON.parse(customerData);
+            if (customer.id !== id) {
+                showAlert('error', 'ID incorrect ou client non trouvé');
+                return;
+            }
 
-function addHistory(c, label, ok) {
-  return sb('POST', '/history', { client_id: c.id, name: c.name, label: label, ok: ok }, 'return=minimal');
-}
+            currentCustomer = customer;
+            displayCustomer();
+        }
 
-function validate(rawId) {
-  var id = String(rawId || '').trim().toUpperCase();
-  if (!id) { showResult('bad', 'Veuillez saisir un identifiant.'); return; }
+        function displayCustomer() {
+            document.getElementById('customerInfo').style.display = 'block';
+            document.getElementById('custName').textContent = currentCustomer.name;
+            document.getElementById('custPhone').textContent = currentCustomer.phone;
+            document.getElementById('visitBadge').textContent = 
+                `${currentCustomer.visits}/${TOTAL_VISITS} visites`;
 
-  sb('GET', '/clients?id=eq.' + encodeURIComponent(id) + '&select=*')
-    .then(function (rows) {
-      var c = rows[0];
-      if (!c) { showResult('bad', 'Client introuvable : <b>' + esc(id) + '</b>'); return null; }
+            // Mettre à jour la barre de progression
+            const percentage = (currentCustomer.visits / TOTAL_VISITS) * 100;
+            document.getElementById('progressFill').style.width = percentage + '%';
 
-      if (c.reward_pending || c.visits >= MAX_VISITS) {
-        showResult('warn', 'Carte complète. Récompense de 20 € à valider par l\'administrateur pour <b>' + esc(c.name) + '</b>.');
-        return null;
-      }
+            // Afficher les points
+            const dotsContainer = document.getElementById('visitDots');
+            dotsContainer.innerHTML = '';
+            for (let i = 1; i <= TOTAL_VISITS; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'dot';
+                if (i === TOTAL_VISITS) dot.classList.add('reward');
+                if (i <= currentCustomer.visits) dot.classList.add('filled');
+                dot.textContent = i === TOTAL_VISITS ? '€' : i;
+                dotsContainer.appendChild(dot);
+            }
 
-      var t = today();
-      if (c.last_scan === t) {
-        showResult('warn', 'Déjà scanné aujourd\'hui pour <b>' + esc(c.name) + '</b>. Une seule visite par jour est comptée.');
-        return addHistory(c, 'refusé (doublon)', false).then(renderHistory);
-      }
+            // Vérifier si récompense déjà atteinte
+            if (currentCustomer.visits >= TOTAL_VISITS) {
+                showAlert('warning', 'Ce client a déjà atteint la récompense! Réinitialisez sa carte.');
+                document.getElementById('validateBtn').disabled = true;
+            } else {
+                hideAlerts();
+                document.getElementById('validateBtn').disabled = false;
+            }
+        }
 
-      var visits = c.visits + 1;
-      var pending = visits >= MAX_VISITS;
-      return sb('PATCH', '/clients?id=eq.' + encodeURIComponent(id), { visits: visits, last_scan: t, reward_pending: pending }, 'return=minimal')
-        .then(function () { return addHistory(c, 'visite ' + visits + ' validée', true); })
-        .then(function () {
-          if (pending) {
-            showResult('ok', 'Visite validée pour <b>' + esc(c.name) + '</b>. Carte complète : récompense de 20 € à offrir.');
-          } else {
-            showResult('ok', 'Visite validée pour <b>' + esc(c.name) + '</b>. Visites : ' + visits + ' / ' + MAX_VISITS + '.');
-          }
-          renderHistory();
-        });
-    })
-    .catch(function (e) {
-      showResult('bad', 'Erreur de connexion. Réessayez. <span style="font-size:12px">' + esc(e.message) + '</span>');
-    });
-}
+        function validateVisit() {
+            if (!currentCustomer || currentCustomer.visits >= TOTAL_VISITS) return;
 
-function renderHistory() {
-  sb('GET', '/history?select=*&order=at.desc&limit=10')
-    .then(function (h) {
-      var ul = document.getElementById('hist');
-      document.getElementById('empty').style.display = h.length ? 'none' : 'block';
-      ul.innerHTML = h.map(function (e) {
-        var time = new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-        var color = e.ok ? '#1e6b36' : '#a12a20';
-        return '<li><span>' + esc(e.name) + ' <span style="color:' + color + '">' + esc(e.label) + '</span></span><span class="time">' + time + '</span></li>';
-      }).join('');
-    })
-    .catch(function () {});
-}
+            // Vérifier si déjà scanné aujourd'hui (anti-fraude simple)
+            const today = new Date().toDateString();
+            const lastVisit = currentCustomer.history.length > 0 
+                ? new Date(currentCustomer.history[currentCustomer.history.length - 1].date).toDateString()
+                : null;
 
-document.getElementById('manualBtn').addEventListener('click', function () {
-  validate(document.getElementById('manual').value);
-  document.getElementById('manual').value = '';
-});
-document.getElementById('manual').addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') document.getElementById('manualBtn').click();
-});
+            if (lastVisit === today) {
+                showAlert('error', 'Ce client a déjà été scanné aujourd'hui!');
+                return;
+            }
 
-var scanner = null;
-var scanning = false;
-document.getElementById('camBtn').addEventListener('click', function () {
-  var btn = this;
-  if (scanning) {
-    scanner.stop().then(function () {
-      scanning = false;
-      btn.textContent = 'Démarrer la caméra';
-    });
-    return;
-  }
-  if (typeof Html5Qrcode === 'undefined') {
-    showResult('bad', 'Bibliothèque de scan indisponible. Utilisez la saisie manuelle.');
-    return;
-  }
-  scanner = scanner || new Html5Qrcode('reader');
-  scanner.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: 240 },
-    function (text) { validate(text); },
-    function () {}
-  ).then(function () {
-    scanning = true;
-    btn.textContent = 'Arrêter la caméra';
-  }).catch(function () {
-    showResult('bad', 'Accès à la caméra refusé. Utilisez la saisie manuelle.');
-  });
-});
+            currentCustomer.visits++;
+            currentCustomer.history.push({
+                date: new Date().toISOString(),
+                employee: 'Employé 1' // À personnaliser
+            });
 
-renderHistory();
-setInterval(renderHistory, 5000);
-</script>
+            localStorage.setItem('loyaltyCustomer', JSON.stringify(currentCustomer));
+
+            // Ajouter aux scans récents
+            recentScans.unshift({
+                name: currentCustomer.name,
+                time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+                visitNum: currentCustomer.visits
+            });
+            recentScans = recentScans.slice(0, 5);
+            localStorage.setItem('recentScans', JSON.stringify(recentScans));
+            displayRecentScans();
+
+            if (currentCustomer.visits >= TOTAL_VISITS) {
+                showAlert('success', '🎉 Félicitations! Le client a gagné 20€ de crédit!');
+                document.getElementById('validateBtn').disabled = true;
+            } else {
+                showAlert('success', `Visite validée! Il reste ${TOTAL_VISITS - currentCustomer.visits} visites avant la récompense.`);
+            }
+
+            displayCustomer();
+        }
+
+        function resetScanner() {
+            currentCustomer = null;
+            document.getElementById('customerInfo').style.display = 'none';
+            document.getElementById('customerId').value = '';
+            hideAlerts();
+        }
+
+        function showAlert(type, message) {
+            hideAlerts();
+            const alert = document.getElementById('alert' + type.charAt(0).toUpperCase() + type.slice(1));
+            alert.textContent = message;
+            alert.style.display = 'block';
+        }
+
+        function hideAlerts() {
+            document.querySelectorAll('.alert').forEach(a => a.style.display = 'none');
+        }
+
+        function displayRecentScans() {
+            if (recentScans.length === 0) return;
+            document.getElementById('recentScans').style.display = 'block';
+            document.getElementById('scanList').innerHTML = recentScans
+                .map(s => `<div class="scan-item"><span>${s.name}</span><span>${s.time} • Visite ${s.visitNum}</span></div>`)
+                .join('');
+        }
+    </script>
 </body>
 </html>
