@@ -1,236 +1,165 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Carte de Fidélité - Restaurant</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
-        .container { width: 100%; max-width: 420px; }
-        .card {
-            background: white;
-            border-radius: 24px;
-            padding: 32px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-        }
-        .header { text-align: center; margin-bottom: 32px; }
-        .logo { font-size: 48px; margin-bottom: 8px; }
-        h1 { font-size: 24px; color: #1a1a1a; margin-bottom: 8px; }
-        .subtitle { color: #666; font-size: 14px; }
-
-        .form-group { margin-bottom: 20px; }
-        label { display: block; margin-bottom: 8px; color: #333; font-weight: 500; font-size: 14px; }
-        input {
-            width: 100%; padding: 16px; border: 2px solid #e0e0e0;
-            border-radius: 12px; font-size: 16px; transition: border-color 0.3s;
-        }
-        input:focus { outline: none; border-color: #667eea; }
-
-        .btn {
-            width: 100%; padding: 16px; background: #667eea; color: white;
-            border: none; border-radius: 12px; font-size: 16px; font-weight: 600;
-            cursor: pointer; transition: transform 0.2s, background 0.3s;
-        }
-        .btn:hover { background: #5568d3; transform: translateY(-2px); }
-        .btn:active { transform: translateY(0); }
-
-        .loyalty-card {
-            display: none; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white; border-radius: 20px; padding: 24px; margin-top: 24px;
-            position: relative; overflow: hidden;
-        }
-        .loyalty-card::before {
-            content: ''; position: absolute; top: -50%; right: -50%;
-            width: 200%; height: 200%; background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
-        }
-        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; position: relative; }
-        .card-title { font-size: 18px; font-weight: 600; }
-        .card-badge { background: rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 20px; font-size: 12px; }
-        .customer-name { font-size: 24px; font-weight: 700; margin-bottom: 4px; position: relative; }
-        .customer-phone { font-size: 14px; opacity: 0.9; margin-bottom: 20px; position: relative; }
-
-        .qr-section { display: flex; gap: 20px; align-items: center; position: relative; }
-        .qr-code {
-            width: 100px; height: 100px; background: white; border-radius: 12px;
-            display: flex; align-items: center; justify-content: center; font-size: 12px; color: #333;
-            font-family: monospace; padding: 8px; text-align: center; word-break: break-all;
-        }
-        .progress-section { flex: 1; }
-        .progress-text { font-size: 14px; margin-bottom: 8px; }
-        .dots { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-        .dot {
-            width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4);
-            display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600;
-        }
-        .dot.filled { background: white; color: #667eea; border-color: white; }
-        .dot.reward { border-color: #ffd700; color: #ffd700; }
-        .dot.reward.filled { background: #ffd700; color: #333; }
-
-        .reward-banner {
-            display: none; background: #ffd700; color: #333; padding: 16px;
-            border-radius: 12px; margin-top: 16px; text-align: center;
-            font-weight: 600; position: relative;
-        }
-
-        .history { margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.2); position: relative; }
-        .history-title { font-size: 12px; opacity: 0.8; margin-bottom: 8px; }
-        .history-item { font-size: 12px; opacity: 0.9; padding: 4px 0; }
-
-        .link-btn {
-            display: block; text-align: center; margin-top: 16px; color: white;
-            text-decoration: none; font-size: 14px; opacity: 0.8;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ma carte de fidélité</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root { --c1: #667eea; --c2: #764ba2; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f3f4f8; min-height: 100vh; display: flex; justify-content: center; padding: 24px 16px; color: #222; }
+.wrap { width: 100%; max-width: 420px; }
+.card { background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.08); padding: 24px; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: #666; font-size: 14px; margin: 0 0 16px; }
+label { display: block; font-size: 14px; color: #444; margin: 12px 0 4px; }
+input { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; }
+button.primary { width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.err { color: #c0392b; font-size: 14px; min-height: 18px; margin-top: 8px; }
+.hero { background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 8px 0 16px; }
+.stamp { aspect-ratio: 1; border-radius: 50%; border: 2px dashed #ccc; display: flex; align-items: center; justify-content: center; color: #aaa; font-weight: 600; font-size: 14px; }
+.stamp.on { background: var(--c1); border: 2px solid var(--c1); color: #fff; }
+.qr { display: flex; justify-content: center; margin: 12px 0 8px; }
+.reward { background: #fff3cd; color: #7a5b00; border-radius: 12px; padding: 14px; text-align: center; font-weight: 600; margin-bottom: 16px; }
+.muted { color: #777; font-size: 13px; text-align: center; margin: 4px 0 0; }
+.linkbtn { background: none; border: 0; color: #667eea; font-size: 14px; cursor: pointer; text-decoration: underline; margin-top: 12px; display: block; width: 100%; }
+.hidden { display: none !important; }
+</style>
 </head>
 <body>
-    <div class="container">
-        <div class="card" id="registrationForm">
-            <div class="header">
-                <div class="logo">🍽️</div>
-                <h1>Carte de Fidélité</h1>
-                <p class="subtitle">10 visites = 20€ de crédit d'achat</p>
-            </div>
+<div class="wrap">
 
-            <div class="form-group">
-                <label for="name">Nom complet</label>
-                <input type="text" id="name" placeholder="Votre nom" required>
-            </div>
-            <div class="form-group">
-                <label for="phone">Numéro de téléphone</label>
-                <input type="tel" id="phone" placeholder="+33 6 12 34 56 78" required>
-            </div>
-            <button class="btn" onclick="register()">Créer ma carte</button>
-        </div>
+  <div id="register" class="card hidden">
+    <h1>Bienvenue</h1>
+    <p class="sub">Créez votre carte de fidélité en quelques secondes. 10 visites = 20 € de crédit d'achat.</p>
+    <label for="name">Nom complet</label>
+    <input id="name" type="text" autocomplete="name">
+    <label for="phone">Téléphone</label>
+    <input id="phone" type="tel" autocomplete="tel">
+    <div id="regErr" class="err"></div>
+    <button class="primary" id="regBtn">Créer ma carte</button>
+  </div>
 
-        <div class="loyalty-card" id="loyaltyCard">
-            <div class="card-header">
-                <span class="card-title">Carte de Fidélité</span>
-                <span class="card-badge">Active</span>
-            </div>
-            <div class="customer-name" id="displayName"></div>
-            <div class="customer-phone" id="displayPhone"></div>
-
-            <div class="qr-section">
-                <div class="qr-code" id="qrCode"></div>
-                <div class="progress-section">
-                    <div class="progress-text" id="progressText">0/10 visites</div>
-                    <div class="dots" id="dots"></div>
-                </div>
-            </div>
-
-            <div class="reward-banner" id="rewardBanner">
-                🎉 Félicitations! Vous avez gagné 20€ de crédit!
-            </div>
-
-            <div class="history" id="historySection" style="display:none;">
-                <div class="history-title">Historique des visites</div>
-                <div id="historyList"></div>
-            </div>
-        </div>
-
-        <a href="scan.html" class="link-btn">Accès employé →</a>
+  <div id="cardView" class="hidden">
+    <div class="hero">
+      <p style="margin: 0; font-size: 13px; opacity: .9;">Restaurant</p>
+      <p style="margin: 4px 0 0; font-size: 20px; font-weight: 600;" id="welcome"></p>
     </div>
+    <div id="rewardBox" class="reward hidden">Félicitations ! Votre récompense de 20 € est prête. Présentez votre carte en caisse.</div>
+    <div class="card">
+      <p style="margin: 0; font-size: 14px; color: #444;"><span id="visitCount">0</span> / 10 visites</p>
+      <div class="grid" id="stamps"></div>
+      <p class="muted">Présentez ce QR code à chaque visite.</p>
+      <div class="qr" id="qr"></div>
+      <p class="muted" id="cardId"></p>
+    </div>
+    <button class="linkbtn" id="logoutBtn">Changer de carte sur cet appareil</button>
+  </div>
 
-    <script>
-        const TOTAL_VISITS = 10;
-        let currentCustomer = null;
+</div>
 
-        // Vérifier si le client est déjà enregistré
-        window.onload = function() {
-            const saved = localStorage.getItem('loyaltyCustomer');
-            if (saved) {
-                currentCustomer = JSON.parse(saved);
-                showCard();
-            }
-        };
+<script>
+var SB_URL = 'https://odmavsrawihaimgzjkat.supabase.co/rest/v1';
+var SB_KEY = 'sb_publishable_YrkHvvTsQ81GeFn5AVLgkw_rK5NWnDa';
+var ME_KEY = 'fidelite_me';
 
-        function generateId() {
-            return 'CUST-' + Math.random().toString(36).substr(2, 9).toUpperCase();
-        }
+function sb(method, path, body, prefer) {
+  var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+  if (prefer) h['Prefer'] = prefer;
+  return fetch(SB_URL + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.status === 204 ? null : r.json();
+    });
+}
 
-        function register() {
-            const name = document.getElementById('name').value.trim();
-            const phone = document.getElementById('phone').value.trim();
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
 
-            if (!name || !phone) {
-                alert('Veuillez remplir tous les champs');
-                return;
-            }
+function newId() {
+  return 'CL-' + Math.random().toString(36).substring(2, 6).toUpperCase() + Date.now().toString(36).slice(-4).toUpperCase();
+}
 
-            currentCustomer = {
-                id: generateId(),
-                name: name,
-                phone: phone,
-                visits: 0,
-                history: [],
-                registrationDate: new Date().toISOString()
-            };
+function showRegister() {
+  document.getElementById('register').classList.remove('hidden');
+  document.getElementById('cardView').classList.add('hidden');
+}
+function showCard() {
+  document.getElementById('register').classList.add('hidden');
+  document.getElementById('cardView').classList.remove('hidden');
+  render();
+}
 
-            localStorage.setItem('loyaltyCustomer', JSON.stringify(currentCustomer));
-            showCard();
-        }
+document.getElementById('regBtn').addEventListener('click', function () {
+  var btn = this;
+  var name = document.getElementById('name').value.trim();
+  var phone = document.getElementById('phone').value.trim();
+  var err = document.getElementById('regErr');
+  if (name.length < 2) { err.textContent = 'Veuillez saisir votre nom.'; return; }
+  if (phone.replace(/\D/g, '').length < 8) { err.textContent = 'Numéro de téléphone invalide.'; return; }
 
-        function showCard() {
-            document.getElementById('registrationForm').style.display = 'none';
-            document.getElementById('loyaltyCard').style.display = 'block';
+  btn.disabled = true;
+  var id = newId();
+  sb('POST', '/clients', { id: id, name: name, phone: phone, visits: 0, reward_pending: false, rewards_given: 0 }, 'return=minimal')
+    .then(function () {
+      localStorage.setItem(ME_KEY, id);
+      err.textContent = '';
+      showCard();
+    })
+    .catch(function () { err.textContent = 'Connexion impossible. Réessayez.'; })
+    .then(function () { btn.disabled = false; });
+});
 
-            document.getElementById('displayName').textContent = currentCustomer.name;
-            document.getElementById('displayPhone').textContent = currentCustomer.phone;
-            document.getElementById('qrCode').textContent = currentCustomer.id;
+document.getElementById('logoutBtn').addEventListener('click', function () {
+  if (confirm('Vous ne verrez plus cette carte sur cet appareil. Continuer ?')) {
+    localStorage.removeItem(ME_KEY);
+    showRegister();
+  }
+});
 
-            updateDisplay();
-        }
+function render() {
+  var id = localStorage.getItem(ME_KEY);
+  if (!id) { showRegister(); return; }
+  sb('GET', '/clients?id=eq.' + encodeURIComponent(id) + '&select=*')
+    .then(function (rows) {
+      var c = rows[0];
+      if (!c) { localStorage.removeItem(ME_KEY); showRegister(); return; }
+      document.getElementById('welcome').textContent = 'Bonjour ' + c.name;
+      document.getElementById('visitCount').textContent = c.visits;
+      document.getElementById('cardId').textContent = 'Identifiant : ' + c.id;
+      document.getElementById('rewardBox').classList.toggle('hidden', !c.reward_pending);
 
-        function updateDisplay() {
-            // Mettre à jour les points
-            const dotsContainer = document.getElementById('dots');
-            dotsContainer.innerHTML = '';
+      var stamps = '';
+      for (var i = 1; i <= 10; i++) {
+        stamps += '<div class="stamp' + (i <= c.visits ? ' on' : '') + '">' + (i <= c.visits ? '&#10003;' : i) + '</div>';
+      }
+      document.getElementById('stamps').innerHTML = stamps;
 
-            for (let i = 1; i <= TOTAL_VISITS; i++) {
-                const dot = document.createElement('div');
-                dot.className = 'dot';
-                if (i === TOTAL_VISITS) dot.classList.add('reward');
-                if (i <= currentCustomer.visits) dot.classList.add('filled');
-                dot.textContent = i === TOTAL_VISITS ? '€' : i;
-                dotsContainer.appendChild(dot);
-            }
+      var qr = document.getElementById('qr');
+      if (qr.getAttribute('data-id') !== c.id) {
+        qr.innerHTML = '';
+        new QRCode(qr, { text: c.id, width: 170, height: 170 });
+        qr.setAttribute('data-id', c.id);
+      }
+      showCard();
+    })
+    .catch(function () {
+      document.getElementById('cardId').textContent = 'Connexion impossible, nouvelle tentative...';
+    });
+}
 
-            document.getElementById('progressText').textContent = 
-                `${currentCustomer.visits}/${TOTAL_VISITS} visites`;
+document.getElementById('cardId').textContent = '';
+if (localStorage.getItem(ME_KEY)) { render(); } else { showRegister(); }
 
-            // Afficher la récompense si atteinte
-            if (currentCustomer.visits >= TOTAL_VISITS) {
-                document.getElementById('rewardBanner').style.display = 'block';
-            }
-
-            // Afficher l'historique
-            if (currentCustomer.history.length > 0) {
-                document.getElementById('historySection').style.display = 'block';
-                const historyList = document.getElementById('historyList');
-                historyList.innerHTML = currentCustomer.history
-                    .slice(-5)
-                    .reverse()
-                    .map(h => `<div class="history-item">• ${new Date(h.date).toLocaleDateString('fr-FR')} à ${new Date(h.date).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})}</div>`)
-                    .join('');
-            }
-        }
-
-        // Écouter les changements depuis la page scan (simulation)
-        window.addEventListener('storage', function(e) {
-            if (e.key === 'loyaltyCustomer' && e.newValue) {
-                currentCustomer = JSON.parse(e.newValue);
-                updateDisplay();
-            }
-        });
-    </script>
+setInterval(function () {
+  if (!document.getElementById('cardView').classList.contains('hidden')) render();
+}, 3000);
+</script>
 </body>
 </html>
